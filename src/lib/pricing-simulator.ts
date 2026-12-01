@@ -46,6 +46,8 @@ export interface PricingTaxConfig {
   tiktokCommissionPercent: number;
   /** Taxa fixa de transação do TikTok Shop (R$) */
   tiktokFixedFee: number;
+  /** Desconto padrão do Grupo VIP sobre o preço do Site (%) */
+  vipDiscountPercent: number;
   /** Desconto padrão do Atacado sobre o preço do Site (%) */
   atacadoDiscountPercent: number;
 }
@@ -143,6 +145,7 @@ export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   mlFreeShippingOver79: 21.5,
   tiktokCommissionPercent: 7.0,
   tiktokFixedFee: 2.0,
+  vipDiscountPercent: 10.0,
   atacadoDiscountPercent: 15.0,
 };
 
@@ -151,7 +154,7 @@ const CHANNEL_METADATA: Record<
   { label: string; group: "direct" | "marketplace" }
 > = {
   site: { label: "Loja Virtual (Site)", group: "direct" },
-  promo: { label: "Grupo Promo / Pix", group: "direct" },
+  promo: { label: "Grupo VIP", group: "direct" },
   atacado: { label: "Atacado / Lojistas", group: "direct" },
   shopee: { label: "Shopee", group: "marketplace" },
   mercadolivre: { label: "Mercado Livre", group: "marketplace" },
@@ -392,6 +395,11 @@ export function calculateSuggestedPriceForChannel(
 ): number {
   const totalCost = Math.max(0, input.productCost) + Math.max(0, input.extraPackagingCost);
   if (totalCost <= 0) return 0;
+
+  if (channel === "promo" && siteReferencePrice && siteReferencePrice > 0) {
+    const vipRaw = siteReferencePrice * (1 - input.config.vipDiscountPercent / 100);
+    return applyCommercialRounding(vipRaw, input.roundingMode);
+  }
 
   if (channel === "atacado" && siteReferencePrice && siteReferencePrice > 0) {
     const wholesaleRaw = siteReferencePrice * (1 - input.config.atacadoDiscountPercent / 100);

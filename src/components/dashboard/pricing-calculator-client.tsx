@@ -88,16 +88,65 @@ function getChannelIconSrc(channel: PricingChannelKey): string {
 }
 
 /**
- * Miniatura de produto com fallback limpo quando a imagem não estiver disponível.
+ * Tooltip explicativo acessível por hover (desktop) e toque/clique (mobile).
+ */
+function InfoTooltip({
+  text,
+  align = "center",
+}: {
+  text: string;
+  align?: "left" | "center" | "right";
+}) {
+  const [open, setOpen] = useState(false);
+  const posCls =
+    align === "left"
+      ? "left-0"
+      : align === "right"
+      ? "right-0"
+      : "left-1/2 -translate-x-1/2";
+
+  return (
+    <span
+      className="relative inline-flex items-center align-middle"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((prev) => !prev);
+        }}
+        aria-label={text}
+        className="w-4 h-4 rounded-full bg-stone-200/90 hover:bg-amber-950 hover:text-white text-stone-600 text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-help flex-shrink-0"
+      >
+        i
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className={`absolute bottom-full mb-2 ${posCls} z-50 w-60 sm:w-64 p-2.5 rounded-xl bg-stone-900 text-white text-[11px] font-normal normal-case tracking-normal leading-relaxed shadow-xl border border-stone-700 pointer-events-none`}
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Miniatura de produto com fallback neutro limpo.
  */
 function ProductThumb({
   src,
   alt,
   sizeClass = "w-10 h-10",
+  isNewProduct = false,
 }: {
   src: string | null;
   alt: string;
   sizeClass?: string;
+  isNewProduct?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -108,9 +157,13 @@ function ProductThumb({
   if (!src || failed) {
     return (
       <div
-        className={`${sizeClass} rounded-lg border border-stone-200 bg-stone-100 flex items-center justify-center text-stone-400 text-sm flex-shrink-0`}
+        className={`${sizeClass} rounded-lg border flex items-center justify-center text-sm flex-shrink-0 ${
+          isNewProduct
+            ? "border-amber-200 bg-amber-50 text-amber-800"
+            : "border-stone-200 bg-stone-100 text-stone-400"
+        }`}
       >
-        🧵
+        {isNewProduct ? "✨" : "🧵"}
       </div>
     );
   }
@@ -185,15 +238,14 @@ function CompositionBar({ result }: { result: ChannelSimulationResult }) {
  * Calculadora Visual Simplificada de Precificação com Seletor de Produtos por Foto.
  *
  * @description
- * Projetada em fluxo direto e limpo para planejamento rápido de preços:
- * 1. Escolha um produto pela foto (Catálogo completo + 27 Coleções da Fábrica) ou digite um custo livre.
- * 2. Escolha quanto quer lucrar (%) ou (R$) — ou teste um preço que você já tem em mente.
- * 3. Veja na hora o preço pronto da Loja Virtual e o Preço Único para Marketplaces
- *    com barras visuais de composição e alerta automático da faixa de R$ 79 do ML.
+ * Projetada em largura integral (alinhada às demais abas do dashboard) e fluxo direto:
+ * 1. Escolha um produto pela foto (Catálogo completo + 27 Coleções da Fábrica) ou crie um produto novo.
+ * 2. Defina de forma transparente a meta da Loja Virtual e dos Marketplaces (ou teste um preço fixo).
+ * 3. Compare na hora Loja Virtual, Preço Único Marketplaces, Grupo VIP e Atacado com tooltips explicativos.
  *
  * @param {PricingCalculatorClientProps} props - Produtos vendidos carregados no dashboard
- * @returns {JSX.Element} Interface simplificada de precificação com seletor visual de fotos
- * @since v3.7.0
+ * @returns {JSX.Element} Interface completa de precificação
+ * @since v3.8.0
  * @category Dashboard
  */
 export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorClientProps) {
@@ -201,7 +253,9 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
 
   // Entrada essencial
   const [itemLabel, setItemLabel] = useState<string>("Lugar Americano Natal 5 (Kit 2 un)");
+  const [isNewProductMode, setIsNewProductMode] = useState<boolean>(false);
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
+  const hasInitializedDefaultPhotoRef = useRef<boolean>(false);
   const [unitCost, setUnitCost] = useState<number>(15.2);
   const [kitQty, setKitQty] = useState<number>(2);
   const [extraPackagingCost, setExtraPackagingCost] = useState<number>(0);
@@ -213,9 +267,10 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   const [adminCatalogProducts, setAdminCatalogProducts] = useState<Product[]>([]);
   const pickerRef = useRef<HTMLDivElement>(null);
 
-  // Meta principal (simples e unificada)
+  // Metas transparentes e independentes (Site e Marketplaces)
   const [goalMode, setGoalMode] = useState<PricingGoalMode>("margin");
-  const [targetMargin, setTargetMargin] = useState<number>(30);
+  const [targetSiteMargin, setTargetSiteMargin] = useState<number>(40);
+  const [targetMarketplaceMargin, setTargetMarketplaceMargin] = useState<number>(30);
   const [targetProfitBrl, setTargetProfitBrl] = useState<number>(25);
   const [roundingMode, setRoundingMode] = useState<RoundingMode>("90");
 
@@ -289,7 +344,6 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   const visualCatalogItems = useMemo<VisualCatalogItem[]>(() => {
     const map = new Map<string, VisualCatalogItem>();
 
-    // 1. Produtos do catálogo Supabase (/api/admin/produtos) — fotos em alta qualidade
     for (const p of adminCatalogProducts) {
       const cleanName = (p.name || "").replace(/<br\s*\/?>/gi, " - ").trim();
       const key = (p.sku || p.id || cleanName).toUpperCase();
@@ -312,7 +366,6 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
       });
     }
 
-    // 2. Enriquece e adiciona produtos do histórico vendido do dashboard
     for (const p of catalogProducts) {
       const cleanName = (p.name || "").replace(/<br\s*\/?>/gi, " - ").trim();
       const key = (p.sku || String(p.product_id)).toUpperCase();
@@ -385,12 +438,13 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     return photos;
   }, [collectionKeys, visualCatalogItems]);
 
-  // Define foto inicial assim que o catálogo carregar
+  // Define a foto inicial do exemplo padrão APENAS uma única vez (nunca sobrescreve "+ Produto novo")
   useEffect(() => {
-    if (!selectedImageUrl && factoryCollectionPhotos["NATAL 5"]) {
+    if (!hasInitializedDefaultPhotoRef.current && factoryCollectionPhotos["NATAL 5"]) {
+      hasInitializedDefaultPhotoRef.current = true;
       setSelectedImageUrl(factoryCollectionPhotos["NATAL 5"]);
     }
-  }, [factoryCollectionPhotos, selectedImageUrl]);
+  }, [factoryCollectionPhotos]);
 
   const filteredCatalogList = useMemo(() => {
     const q = normalizeText(pickerSearch);
@@ -407,14 +461,13 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   }, [collectionKeys, pickerSearch]);
 
   const totalCost = Number((Math.max(0, unitCost) * Math.max(1, kitQty)).toFixed(2));
-  const targetSiteMarginPercent = Math.min(65, Math.max(targetMargin + 10, 35));
 
   const simulationInput: PricingSimulationInput = useMemo(
     () => ({
       productCost: totalCost,
       extraPackagingCost: Math.max(0, extraPackagingCost),
-      targetSiteMarginPercent,
-      targetMarketplaceMarginPercent: targetMargin,
+      targetSiteMarginPercent: targetSiteMargin,
+      targetMarketplaceMarginPercent: targetMarketplaceMargin,
       targetProfitBrl,
       goalMode,
       couponPercent,
@@ -425,8 +478,8 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     [
       totalCost,
       extraPackagingCost,
-      targetSiteMarginPercent,
-      targetMargin,
+      targetSiteMargin,
+      targetMarketplaceMargin,
       targetProfitBrl,
       goalMode,
       couponPercent,
@@ -440,13 +493,13 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     if (mode !== "reverse") return undefined;
     return {
       site: testSitePrice,
-      promo: Number((testSitePrice * 0.9).toFixed(2)),
+      promo: Number((testSitePrice * (1 - taxConfig.vipDiscountPercent / 100)).toFixed(2)),
       atacado: Number((testSitePrice * (1 - taxConfig.atacadoDiscountPercent / 100)).toFixed(2)),
       shopee: testMarketplacePrice,
       mercadolivre: testMarketplacePrice,
       tiktok: testMarketplacePrice,
     };
-  }, [mode, testSitePrice, testMarketplacePrice, taxConfig.atacadoDiscountPercent]);
+  }, [mode, testSitePrice, testMarketplacePrice, taxConfig.vipDiscountPercent, taxConfig.atacadoDiscountPercent]);
 
   const simulation = useMemo(
     () => runOmnichannelSimulation(simulationInput, customPrices),
@@ -454,11 +507,14 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   );
 
   const siteResult = simulation.channels.find((c) => c.channel === "site")!;
-  const promoResult = simulation.channels.find((c) => c.channel === "promo")!;
+  const vipResult = simulation.channels.find((c) => c.channel === "promo")!;
   const atacadoResult = simulation.channels.find((c) => c.channel === "atacado")!;
   const unified = simulation.unifiedMarketplace;
+  const limitingMarketplaceResult =
+    unified.results.find((r) => r.label === unified.limitingChannelLabel) || unified.results[1] || unified.results[0];
   const mlAlert = mode === "reverse" ? simulation.mlTrapAlert : unified.mlTrapAlert || simulation.mlTrapAlert;
 
+  const siteSavingsVsMkt = Number((unified.unifiedPrice - siteResult.suggestedPrice).toFixed(2));
   const siteBadge = getHealthBadge(siteResult.health);
   const craftSum = Number(
     (
@@ -473,6 +529,8 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   );
 
   const selectCatalogItem = (item: VisualCatalogItem) => {
+    hasInitializedDefaultPhotoRef.current = true;
+    setIsNewProductMode(false);
     setItemLabel(item.name);
     setSelectedImageUrl(item.imageUrl);
     setUnitCost(item.unitCost);
@@ -492,6 +550,8 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   const selectFactoryItem = (colKey: string, piece: "la" | "gn" | "pg" | "kit6") => {
     const col = SHEET_COSTS_CATALOG[colKey];
     if (!col) return;
+    hasInitializedDefaultPhotoRef.current = true;
+    setIsNewProductMode(false);
     setSelectedImageUrl(factoryCollectionPhotos[colKey] || null);
     setCurrentRefPrice(null);
     if (piece === "la") {
@@ -514,17 +574,34 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     setPickerOpen(false);
   };
 
+  const startNewProduct = () => {
+    hasInitializedDefaultPhotoRef.current = true;
+    setIsNewProductMode(true);
+    setItemLabel("Produto Novo");
+    setSelectedImageUrl(null);
+    setCurrentRefPrice(null);
+    setUnitCost(15);
+    setKitQty(1);
+    setPickerOpen(false);
+  };
+
   const handleCopyPrices = () => {
+    const unitInfoSite = kitQty > 1 ? ` (${money(siteResult.suggestedPrice / kitQty)}/peça)` : "";
+    const unitInfoMkt = kitQty > 1 ? ` (${money(unified.unifiedPrice / kitQty)}/peça)` : "";
     const summary = [
       `🏷️ *Preços Planejados — ${itemLabel}*`,
-      `Custo: ${money(totalCost + extraPackagingCost)} (${kitQty} un)`,
+      `Custo: ${money(totalCost + extraPackagingCost)} (${kitQty === 1 ? "1 un" : `Kit ${kitQty} un`})`,
       ``,
-      `🛒 *Loja Virtual:* ${money(siteResult.suggestedPrice)} (Lucro ${money(siteResult.netProfit)} · ${pct(siteResult.netMarginPercent)})`,
-      `🛍️ *Marketplaces (Preço Único):* ${money(unified.unifiedPrice)}`,
+      `🛒 *Loja Virtual (Site):* ${money(siteResult.suggestedPrice)}${unitInfoSite} → Lucro ${money(siteResult.netProfit)} (${pct(siteResult.netMarginPercent)})`,
+      siteSavingsVsMkt > 1 ? `   ✨ ${money(siteSavingsVsMkt)} mais barato para o cliente do que nos marketplaces` : null,
+      `🛍️ *Marketplaces (Preço Único):* ${money(unified.unifiedPrice)}${unitInfoMkt}`,
       ...unified.results.map((r) => `  • ${r.label}: sobra ${money(r.netProfit)} (${pct(r.netMarginPercent)})`),
       ``,
-      `💬 *Grupo Promo:* ${money(promoResult.suggestedPrice)} | 📦 *Atacado:* ${money(atacadoResult.suggestedPrice)}`,
-    ].join("\n");
+      `⭐ *Grupo VIP (${taxConfig.vipDiscountPercent}% OFF):* ${money(vipResult.suggestedPrice)} (${pct(vipResult.netMarginPercent)})`,
+      `📦 *Atacado (${taxConfig.atacadoDiscountPercent}% OFF):* ${money(atacadoResult.suggestedPrice)} (${pct(atacadoResult.netMarginPercent)})`,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
 
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(summary).then(() => {
@@ -541,7 +618,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     taxConfig.siteSubsidizedShipping > 0;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5">
+    <div className="space-y-6">
       {/* BLOCO 1: ENTRADA SIMPLIFICADA COM SELETOR VISUAL POR FOTO */}
       <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-5 sm:p-6 space-y-5">
         {/* Topo enxuto */}
@@ -551,7 +628,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
               Calculadora de Preços
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              Escolha o produto pela foto ou informe o custo — o painel calcula o preço seguro para cada canal.
+              Escolha o produto pela foto ou simule um produto novo — o painel calcula o preço seguro para cada canal.
             </p>
           </div>
 
@@ -559,7 +636,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
             <button
               type="button"
               onClick={() => setMode("discover")}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
                 mode === "discover"
                   ? "bg-amber-950 text-white shadow-2xs font-bold"
                   : "text-stone-600 hover:text-stone-900"
@@ -574,7 +651,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                 setTestMarketplacePrice(unified.unifiedPrice);
                 setMode("reverse");
               }}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
                 mode === "reverse"
                   ? "bg-amber-950 text-white shadow-2xs font-bold"
                   : "text-stone-600 hover:text-stone-900"
@@ -589,36 +666,61 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
           {/* Seletor Visual com Miniatura (Foto) */}
           <div className="md:col-span-5 relative" ref={pickerRef}>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1.5">
-              Produto (clique para escolher pela foto)
-            </span>
-            <button
-              type="button"
-              onClick={() => setPickerOpen((prev) => !prev)}
-              className={`w-full flex items-center justify-between gap-3 bg-stone-50 hover:bg-white border rounded-xl px-2.5 py-1.5 text-left transition cursor-pointer min-h-[48px] ${
-                pickerOpen
-                  ? "border-amber-950 ring-2 ring-amber-950/15 bg-white"
-                  : "border-stone-300"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <ProductThumb src={selectedImageUrl} alt={itemLabel} sizeClass="w-9 h-9" />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-stone-900 truncate">{itemLabel}</div>
-                  <div className="text-[10px] text-stone-500 font-medium">
-                    Custo base {money(unitCost)}/un · clique para trocar
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                Produto (escolha pela foto)
+              </span>
+              {isNewProductMode && (
+                <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                  Simulação Livre
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerOpen((prev) => !prev)}
+                className={`flex-1 flex items-center justify-between gap-3 bg-stone-50 hover:bg-white border rounded-xl px-2.5 py-1.5 text-left transition cursor-pointer min-h-[48px] min-w-0 ${
+                  pickerOpen
+                    ? "border-amber-950 ring-2 ring-amber-950/15 bg-white"
+                    : "border-stone-300"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ProductThumb
+                    src={selectedImageUrl}
+                    alt={itemLabel}
+                    sizeClass="w-9 h-9"
+                    isNewProduct={isNewProductMode}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-stone-900 truncate">{itemLabel}</div>
+                    <div className="text-[10px] text-stone-500 font-medium">
+                      Custo base {money(unitCost)}/un · clique para trocar
+                    </div>
                   </div>
                 </div>
-              </div>
-              <span className="text-[10px] text-stone-400 flex-shrink-0 pr-1">
-                {pickerOpen ? "▲" : "▼"}
-              </span>
-            </button>
+                <span className="text-[10px] text-stone-400 flex-shrink-0 pr-1">
+                  {pickerOpen ? "▲" : "▼"}
+                </span>
+              </button>
+            </div>
+
+            {/* Campo discreto para nomear o lançamento quando estiver em "+ Produto novo" */}
+            {isNewProductMode && (
+              <input
+                type="text"
+                value={itemLabel}
+                onChange={(e) => setItemLabel(e.target.value)}
+                placeholder="Digite o nome do novo produto (ex: Sousplat Linho)"
+                className="mt-2 w-full text-xs font-semibold bg-amber-50/40 focus:bg-white border border-amber-200 rounded-lg px-3 py-1.5 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-950"
+              />
+            )}
 
             {/* Painel Dropdown Visual com Fotos */}
             {pickerOpen && (
-              <div className="absolute left-0 top-full mt-2 w-full sm:w-[440px] bg-white rounded-2xl shadow-2xl border border-stone-200 z-50 overflow-hidden">
-                {/* Busca + Abas */}
+              <div className="absolute left-0 top-full mt-2 w-full sm:w-[460px] bg-white rounded-2xl shadow-2xl border border-stone-200 z-50 overflow-hidden">
                 <div className="p-3 bg-stone-50 border-b border-stone-200 space-y-2.5">
                   <input
                     type="text"
@@ -655,22 +757,14 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setItemLabel("Produto Novo");
-                        setSelectedImageUrl(null);
-                        setCurrentRefPrice(null);
-                        setUnitCost(15);
-                        setKitQty(1);
-                        setPickerOpen(false);
-                      }}
-                      className="text-[11px] font-semibold text-amber-900 hover:underline cursor-pointer"
+                      onClick={startNewProduct}
+                      className="text-[11px] font-bold text-amber-900 hover:underline cursor-pointer"
                     >
-                      + Produto novo
+                      ✨ + Produto novo
                     </button>
                   </div>
                 </div>
 
-                {/* Lista com Fotos */}
                 <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
                   {pickerTab === "catalog" ? (
                     filteredCatalogList.length > 0 ? (
@@ -767,29 +861,39 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
             )}
           </div>
 
-          {/* Custo Unitário */}
+          {/* Custo Unitário com prefixo R$ */}
           <label className="md:col-span-3 block">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1.5">
-              Custo da Peça (R$)
+            <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5 mb-1.5">
+              <span>Custo da Peça</span>
+              <InfoTooltip text="Custo de fabricação (tecido, bordado, costura e embalagem) ou custo de compra de 1 unidade." />
             </span>
-            <input
-              type="number"
-              step="0.10"
-              min="0"
-              value={unitCost}
-              onChange={(e) => {
-                setUnitCost(Math.max(0, Number(e.target.value)));
-                setCurrentRefPrice(null);
-              }}
-              className="w-full text-base font-extrabold font-mono bg-amber-50/60 border border-amber-300 rounded-xl px-3.5 py-2.5 text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-950/20 min-h-[48px]"
-            />
+            <div className="relative flex items-center">
+              <span className="absolute left-3.5 text-xs font-bold text-stone-500 pointer-events-none">
+                R$
+              </span>
+              <input
+                type="number"
+                step="0.10"
+                min="0"
+                value={unitCost}
+                onChange={(e) => {
+                  setUnitCost(Math.max(0, Number(e.target.value)));
+                  setCurrentRefPrice(null);
+                }}
+                className="w-full text-base font-extrabold font-mono bg-amber-50/60 border border-amber-300 rounded-xl pl-10 pr-3.5 py-2.5 text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-950/20 min-h-[48px]"
+              />
+            </div>
           </label>
 
           {/* Montar Kit */}
           <div className="md:col-span-4">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                Quantidade no Anúncio
+              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 inline-flex items-center gap-1.5">
+                <span>Quantidade no Anúncio</span>
+                <InfoTooltip
+                  align="right"
+                  text="Ao vender um kit (2, 4 ou 6 peças) em um único anúncio, você paga a taxa fixa da Shopee/ML apenas 1 vez, aumentando sua margem de lucro."
+                />
               </span>
               <span className="text-[11px] font-bold text-stone-700 font-mono">
                 Total: {money(totalCost)}
@@ -814,77 +918,125 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
           </div>
         </div>
 
-        {/* Linha 2: Quanto quer lucrar OU Preços para testar */}
+        {/* Linha 2: Metas transparentes (Site e Marketplaces) OU Preços para testar */}
         <div className="pt-4 border-t border-stone-100">
           {mode === "discover" ? (
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex-1 space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-stone-800">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-stone-800 inline-flex items-center gap-1.5">
+                  <span>
                     {goalMode === "margin"
-                      ? "Quanto de margem limpa você quer garantir nos Marketplaces?"
-                      : "Quanto de lucro limpo (R$) você quer colocar no bolso?"}
+                      ? "Defina sua margem líquida desejada por canal"
+                      : "Defina quanto de lucro limpo (R$) quer receber por venda"}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setGoalMode(goalMode === "margin" ? "profit" : "margin")}
-                    className="text-[11px] font-semibold text-amber-900 hover:underline cursor-pointer"
-                  >
-                    {goalMode === "margin" ? "Prefiro definir em R$" : "Prefiro definir em %"}
-                  </button>
-                </div>
+                  <InfoTooltip
+                    align="left"
+                    text="No Site a taxa é de apenas ~3,5%, permitindo trabalhar com margem maior (ex: 40%) e ainda assim oferecer um preço bem mais barato que nos marketplaces."
+                  />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setGoalMode(goalMode === "margin" ? "profit" : "margin")}
+                  className="text-xs font-semibold text-amber-900 hover:underline cursor-pointer"
+                >
+                  {goalMode === "margin" ? "Prefiro definir em R$ fixo" : "Prefiro definir em % de margem"}
+                </button>
+              </div>
 
-                {goalMode === "margin" ? (
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="range"
-                      min="15"
-                      max="45"
-                      step="1"
-                      value={targetMargin}
-                      onChange={(e) => setTargetMargin(Number(e.target.value))}
-                      className="flex-1 accent-emerald-700 cursor-pointer"
-                    />
-                    <span className="text-lg font-extrabold text-emerald-700 font-mono w-14 text-right">
-                      {targetMargin}%
-                    </span>
+              {goalMode === "margin" ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Meta Loja Virtual (Site) */}
+                  <div className="rounded-xl bg-sky-50/40 border border-sky-200/80 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-sky-950">Meta Loja Virtual (Site)</span>
+                      <div className="flex items-center gap-1">
+                        {[30, 40, 50].map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => setTargetSiteMargin(v)}
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
+                              targetSiteMargin === v
+                                ? "bg-sky-700 text-white border-sky-700"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-sky-50"
+                            }`}
+                          >
+                            {v}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min="15"
+                        max="60"
+                        step="1"
+                        value={targetSiteMargin}
+                        onChange={(e) => setTargetSiteMargin(Number(e.target.value))}
+                        className="flex-1 accent-sky-700 cursor-pointer"
+                      />
+                      <span className="text-base font-extrabold text-sky-800 font-mono w-12 text-right">
+                        {targetSiteMargin}%
+                      </span>
+                    </div>
                   </div>
-                ) : (
-                  <div className="flex items-center gap-2 max-w-xs">
-                    <span className="text-sm font-bold text-stone-500">R$</span>
+
+                  {/* Meta Marketplaces */}
+                  <div className="rounded-xl bg-emerald-50/40 border border-emerald-200/80 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-emerald-950">Meta Mínima Marketplaces</span>
+                      <div className="flex items-center gap-1">
+                        {[25, 30, 35].map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => setTargetMarketplaceMargin(v)}
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
+                              targetMarketplaceMargin === v
+                                ? "bg-emerald-700 text-white border-emerald-700"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-emerald-50"
+                            }`}
+                          >
+                            {v}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min="15"
+                        max="45"
+                        step="1"
+                        value={targetMarketplaceMargin}
+                        onChange={(e) => setTargetMarketplaceMargin(Number(e.target.value))}
+                        className="flex-1 accent-emerald-700 cursor-pointer"
+                      />
+                      <span className="text-base font-extrabold text-emerald-800 font-mono w-12 text-right">
+                        {targetMarketplaceMargin}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="relative flex items-center">
+                    <span className="absolute left-3.5 text-xs font-bold text-emerald-700 pointer-events-none">
+                      R$
+                    </span>
                     <input
                       type="number"
                       step="1"
                       min="1"
                       value={targetProfitBrl}
                       onChange={(e) => setTargetProfitBrl(Math.max(0, Number(e.target.value)))}
-                      className="w-32 text-base font-extrabold font-mono bg-emerald-50/60 border border-emerald-300 rounded-xl px-3 py-1.5 text-emerald-950 focus:bg-white focus:outline-none"
+                      className="w-36 text-base font-extrabold font-mono bg-emerald-50/60 border border-emerald-300 rounded-xl pl-10 pr-3 py-2 text-emerald-950 focus:bg-white focus:outline-none"
                     />
-                    <span className="text-xs text-stone-500">livres por venda</span>
                   </div>
-                )}
-              </div>
-
-              {goalMode === "margin" && (
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  {[
-                    { val: 25, label: "25% Competitivo" },
-                    { val: 30, label: "30% Ideal" },
-                    { val: 35, label: "35% Alto" },
-                  ].map((preset) => (
-                    <button
-                      key={preset.val}
-                      type="button"
-                      onClick={() => setTargetMargin(preset.val)}
-                      className={`text-xs font-bold px-3 py-2 rounded-xl border transition cursor-pointer ${
-                        targetMargin === preset.val
-                          ? "bg-emerald-700 text-white border-emerald-700 shadow-2xs"
-                          : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+                  <span className="text-xs text-stone-500">
+                    limpos no bolso por venda (tanto no Site quanto no canal mais caro dos marketplaces)
+                  </span>
                 </div>
               )}
             </div>
@@ -947,7 +1099,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
       )}
 
       {/* BLOCO 2: OS 2 CARDS VISUAIS PRINCIPAIS */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         {/* CARD 1: LOJA VIRTUAL (SITE) */}
         <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-6 flex flex-col justify-between space-y-5">
           <div className="space-y-4">
@@ -979,23 +1131,48 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                 <span className="text-sm font-bold text-emerald-700">
                   sobram {money(siteResult.netProfit)} limpos
                 </span>
+                {kitQty > 1 && (
+                  <span className="text-xs font-semibold text-stone-500">
+                    ({money(siteResult.suggestedPrice / kitQty)}/peça)
+                  </span>
+                )}
               </div>
-              {currentRefPrice?.site && (
-                <p className="text-[11px] text-sky-700 font-medium mt-1">
-                  Preço atual no catálogo: <strong>{money(currentRefPrice.site)}</strong>
-                </p>
-              )}
+
+              <div className="flex items-center gap-2 flex-wrap mt-2">
+                {siteSavingsVsMkt > 1 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 px-2.5 py-0.5 rounded-full">
+                    ✨ {money(siteSavingsVsMkt)} mais barato que nos marketplaces
+                  </span>
+                )}
+                {currentRefPrice?.site && (
+                  <span className="text-[11px] text-stone-500 font-medium">
+                    Site hoje: <strong className="text-stone-800">{money(currentRefPrice.site)}</strong>
+                  </span>
+                )}
+              </div>
             </div>
 
             <CompositionBar result={siteResult} />
           </div>
 
-          <div className="pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
-            <span>
-              Preço mínimo (empate): <strong className="text-stone-800">{money(siteResult.breakEvenPrice)}</strong>
+          <div className="pt-4 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500 flex-wrap">
+            <span className="inline-flex items-center gap-1.5">
+              <span>
+                Preço mínimo (empate): <strong className="text-stone-800">{money(siteResult.breakEvenPrice)}</strong>
+              </span>
+              <InfoTooltip
+                align="left"
+                text="Menor preço possível para empatar em R$ 0,00 de lucro (cobre apenas custo, taxas e imposto). Vender abaixo disso dá prejuízo."
+              />
             </span>
-            <span>
-              Cupom máx. seguro: <strong className="text-stone-800">{pct(siteResult.maxSafeDiscountPercent)}</strong>
+            <span className="inline-flex items-center gap-1.5">
+              <span>
+                Cupom máx. seguro: <strong className="text-stone-800">{pct(siteResult.maxSafeDiscountPercent)}</strong>
+              </span>
+              <InfoTooltip
+                align="right"
+                text="Desconto máximo que você pode dar sobre este preço sem ficar no prejuízo."
+              />
             </span>
           </div>
         </div>
@@ -1004,11 +1181,15 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
         <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-6 flex flex-col justify-between space-y-5">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-extrabold text-stone-900">
-                Marketplaces (Preço Único)
+              <span className="text-sm font-extrabold text-stone-900 inline-flex items-center gap-1.5">
+                <span>Marketplaces (Preço Único)</span>
+                <InfoTooltip
+                  align="left"
+                  text="Calculado pelo canal com maior taxa para garantir sua meta em todos. Por isso, canais com taxa menor (como Shopee e TikTok) rendem margem extra vendendo pelo mesmo preço."
+                />
               </span>
               <span className="text-[11px] font-semibold text-stone-500">
-                Protege todos os canais
+                Calibrado por <strong className="text-stone-800">{unified.limitingChannelLabel}</strong>
               </span>
             </div>
 
@@ -1020,9 +1201,11 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                 <span className="text-4xl font-extrabold text-amber-950 tracking-tight tabular-nums">
                   {money(unified.unifiedPrice)}
                 </span>
-                <span className="text-xs text-stone-500">
-                  calibrado por <strong>{unified.limitingChannelLabel}</strong>
-                </span>
+                {kitQty > 1 && (
+                  <span className="text-xs font-semibold text-stone-500">
+                    ({money(unified.unifiedPrice / kitQty)}/peça)
+                  </span>
+                )}
               </div>
               {currentRefPrice?.avg && (
                 <p className="text-[11px] text-amber-800 font-medium mt-1">
@@ -1079,22 +1262,55 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
               })}
             </div>
           </div>
+
+          {limitingMarketplaceResult && (
+            <div className="pt-4 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500 flex-wrap">
+              <span className="inline-flex items-center gap-1.5">
+                <span>
+                  Empate ({unified.limitingChannelLabel}):{" "}
+                  <strong className="text-stone-800">{money(limitingMarketplaceResult.breakEvenPrice)}</strong>
+                </span>
+                <InfoTooltip
+                  align="left"
+                  text="Preço mínimo no marketplace mais exigente para não ter prejuízo (0% de lucro)."
+                />
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span>
+                  Cupom máx. seguro:{" "}
+                  <strong className="text-stone-800">{pct(limitingMarketplaceResult.maxSafeDiscountPercent)}</strong>
+                </span>
+                <InfoTooltip
+                  align="right"
+                  text="Desconto máximo aplicável nos marketplaces sem ficar no vermelho no canal mais caro."
+                />
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* FAIXA DE APOIO: GRUPO PROMO + ATACADO + COPIAR + OPÇÕES AVANÇADAS */}
+      {/* FAIXA DE APOIO: GRUPO VIP + ATACADO + COPIAR + OPÇÕES AVANÇADAS */}
       <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <div className="inline-flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
-              <span className="text-stone-500 font-semibold">Grupo Promo:</span>
-              <strong className="text-stone-900 font-extrabold">{money(promoResult.suggestedPrice)}</strong>
-              <span className="text-emerald-700 font-bold">({pct(promoResult.netMarginPercent)})</span>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <div className="inline-flex items-center gap-2 bg-amber-50/70 border border-amber-200 rounded-xl px-3.5 py-2">
+              <span className="text-amber-950 font-bold">⭐ Grupo VIP:</span>
+              <strong className="text-stone-900 font-extrabold">{money(vipResult.suggestedPrice)}</strong>
+              <span className="text-emerald-700 font-bold">({pct(vipResult.netMarginPercent)})</span>
+              <InfoTooltip
+                align="left"
+                text={`Preço exclusivo com ${taxConfig.vipDiscountPercent}% de desconto sobre a Loja Virtual para clientes do Grupo VIP (sem comissão de marketplace).`}
+              />
             </div>
-            <div className="inline-flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
-              <span className="text-stone-500 font-semibold">Atacado:</span>
+            <div className="inline-flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2">
+              <span className="text-stone-600 font-bold">📦 Atacado:</span>
               <strong className="text-stone-900 font-extrabold">{money(atacadoResult.suggestedPrice)}</strong>
               <span className="text-emerald-700 font-bold">({pct(atacadoResult.netMarginPercent)})</span>
+              <InfoTooltip
+                align="left"
+                text={`Preço B2B com ${taxConfig.atacadoDiscountPercent}% de desconto sobre o Site para pedidos de atacado.`}
+              />
             </div>
           </div>
 
@@ -1124,7 +1340,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
         {/* GAVETA RECOLHIDA DE OPÇÕES AVANÇADAS */}
         {showAdvanced && (
           <div className="pt-4 border-t border-stone-200 space-y-5">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
               <label className="block">
                 <span className="text-[10px] font-bold uppercase text-stone-500">Cupom Loja (%)</span>
                 <select
@@ -1175,6 +1391,21 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   min="0"
                   value={extraPackagingCost}
                   onChange={(e) => setExtraPackagingCost(Math.max(0, Number(e.target.value)))}
+                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-[10px] font-bold uppercase text-stone-500">Desconto VIP (%)</span>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  max="50"
+                  value={taxConfig.vipDiscountPercent}
+                  onChange={(e) =>
+                    setTaxConfig({ ...taxConfig, vipDiscountPercent: Math.max(0, Number(e.target.value)) })
+                  }
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
                 />
               </label>
