@@ -617,6 +617,9 @@ export function DashboardClient() {
   const [orderSearch, setOrderSearch] = useState<string>("");
   type OrderStatusFilter = "todos" | "a_enviar" | "enviados" | "finalizados" | "cancelados" | "aguardando_pgto";
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatusFilter>("todos");
+  type OrderSortField = "date" | "id" | "total" | "net_profit" | "net_margin_percent" | "items_count";
+  const [orderSortField, setOrderSortField] = useState<OrderSortField>("date");
+  const [orderSortAsc, setOrderSortAsc] = useState<boolean>(false);
   const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
   const [pinnedPointIndex, setPinnedPointIndex] = useState<number | null>(null);
 
@@ -4721,6 +4724,32 @@ export function DashboardClient() {
                 );
               });
 
+              const sortedOrders = [...filteredOrders].sort((a, b) => {
+                const dir = orderSortAsc ? 1 : -1;
+                if (orderSortField === "date") {
+                  const dateA = `${a.date || ""} ${a.hour || "00:00:00"}`;
+                  const dateB = `${b.date || ""} ${b.hour || "00:00:00"}`;
+                  const cmp = dateA.localeCompare(dateB);
+                  return cmp !== 0 ? cmp * dir : (Number(a.id) - Number(b.id)) * dir;
+                }
+                if (orderSortField === "id") {
+                  return (Number(a.id) - Number(b.id)) * dir;
+                }
+                if (orderSortField === "total") {
+                  return ((a.total || 0) - (b.total || 0)) * dir;
+                }
+                if (orderSortField === "net_profit") {
+                  return ((a.net_profit || 0) - (b.net_profit || 0)) * dir;
+                }
+                if (orderSortField === "net_margin_percent") {
+                  return ((a.net_margin_percent || 0) - (b.net_margin_percent || 0)) * dir;
+                }
+                if (orderSortField === "items_count") {
+                  return ((a.items_count || 0) - (b.items_count || 0)) * dir;
+                }
+                return 0;
+              });
+
               return (
                 <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-6">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
@@ -4849,12 +4878,50 @@ export function DashboardClient() {
                           <SearchIcon className="w-3.5 h-3.5" />
                         </span>
                       </div>
+
+                      {/* Ordenação de Pedidos */}
+                      <div className="inline-flex items-center gap-1.5 bg-stone-50 border border-stone-300 rounded-lg px-2 py-1 min-h-[38px]">
+                        <span className="text-[11px] font-semibold text-stone-500 whitespace-nowrap">
+                          Ordenar:
+                        </span>
+                        <select
+                          aria-label="Ordenar pedidos por"
+                          value={orderSortField}
+                          onChange={(e) => setOrderSortField(e.target.value as OrderSortField)}
+                          className="text-xs font-semibold text-stone-800 bg-transparent focus:outline-none cursor-pointer pr-1"
+                        >
+                          <option value="date">Data do Pedido</option>
+                          <option value="id">Nº do Pedido (#)</option>
+                          <option value="total">Faturamento (R$)</option>
+                          <option value="net_profit">Lucro Limpo (R$)</option>
+                          <option value="net_margin_percent">Margem Líquida (%)</option>
+                          <option value="items_count">Qtd. de Itens</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setOrderSortAsc((prev) => !prev)}
+                          className="text-[11px] font-bold px-2 py-1 rounded-md bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 transition active:scale-[0.98] whitespace-nowrap cursor-pointer"
+                          title={
+                            orderSortAsc
+                              ? "Ordem crescente (menor para maior / mais antigos) — clique para inverter"
+                              : "Ordem decrescente (maior para menor / mais recentes) — clique para inverter"
+                          }
+                        >
+                          {orderSortField === "date"
+                            ? orderSortAsc
+                              ? "↑ Antigos"
+                              : "↓ Recentes"
+                            : orderSortAsc
+                            ? "↑ Menor"
+                            : "↓ Maior"}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
-                    {filteredOrders.length > 0 ? (
-                      filteredOrders.map((o) => renderOrderCard(o))
+                    {sortedOrders.length > 0 ? (
+                      sortedOrders.map((o) => renderOrderCard(o))
                     ) : (
                       <p className="text-stone-400 text-sm col-span-3 text-center py-8">
                         Nenhum pedido encontrado com os filtros aplicados.

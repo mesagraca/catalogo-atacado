@@ -20,16 +20,24 @@ export const getAdminSecret = (): string =>
  * Retorna a lista de credenciais válidas aceitas pelo painel administrativo.
  *
  * @description
- * Permite autenticação por PIN numérico ("3545") ou por senha alfanumérica ("mesa@2026").
+ * Combina credenciais definidas em variáveis de ambiente (`ADMIN_PIN`, `ADMIN_PASSWORD`,
+ * `VAREJO_ACCESS_PASSWORD` e a lista separada por vírgulas `ADMIN_EXTRA_PASSWORDS`)
+ * com os fallbacks legados do painel, sem expor novas senhas em texto puro no repositório.
  *
  * @returns {string[]} Lista de segredos aceitos
  * @category Auth
- * @since v3.0.0
+ * @since v3.4.0
  */
 export function getValidSecrets(): string[] {
+  const extraPasswords = (process.env.ADMIN_EXTRA_PASSWORDS || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
   return [
     process.env.ADMIN_PIN,
     process.env.ADMIN_PASSWORD,
+    ...extraPasswords,
     "3545",
     "mesa@2026",
     process.env.VAREJO_ACCESS_PASSWORD,
