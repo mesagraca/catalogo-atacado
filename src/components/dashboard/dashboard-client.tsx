@@ -695,7 +695,7 @@ export function DashboardClient() {
     notes: "",
   });
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (forceRefresh = false) => {
     setLoading(true);
     setError(null);
     try {
@@ -707,6 +707,9 @@ export function DashboardClient() {
         queryUrl += `&start_date=${customStartDate}&end_date=${customEndDate}`;
       } else {
         queryUrl += `&days=${days}`;
+      }
+      if (forceRefresh) {
+        queryUrl += "&refresh=1";
       }
 
       const res = await fetch(queryUrl);
@@ -1657,10 +1660,10 @@ export function DashboardClient() {
               <span>Lançar Anúncio</span>
             </button>
             <button
-              onClick={loadDashboard}
+              onClick={() => loadDashboard(true)}
               disabled={loading}
               className="border border-stone-300 hover:bg-stone-100 text-stone-700 text-xs sm:text-sm font-medium px-3 py-2 rounded-lg transition inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] active:scale-[0.98]"
-              title="Recarregar dados"
+              title="Recarregar dados e sincronizar pedidos recentes com a Tray"
             >
               <RefreshIcon className={`w-4 h-4 text-stone-600 ${loading ? "animate-spin" : ""}`} />
               <span>{loading ? "Atualizando..." : "Atualizar"}</span>
@@ -1750,7 +1753,7 @@ export function DashboardClient() {
               <span>⚙️ Filtros</span>
               {periodMode === "custom" && customStartDate ? (
                 <span className="text-[10px] bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded font-mono font-bold">
-                  📅 {customStartDate.slice(5).replace("-", "/")} a {customEndDate.slice(5).replace("-", "/")}
+                  📅 {formatShortDateBR(customStartDate)} a {formatShortDateBR(customEndDate)}
                 </span>
               ) : activeFiltersCount > 0 ? (
                 <span className="text-[10px] bg-amber-900 text-white w-4 h-4 rounded-full inline-flex items-center justify-center font-bold">
@@ -2290,7 +2293,7 @@ export function DashboardClient() {
             </div>
             <button
               type="button"
-              onClick={loadDashboard}
+              onClick={() => loadDashboard(true)}
               className="bg-rose-900 hover:bg-rose-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow-xs cursor-pointer self-start sm:self-auto flex-shrink-0 active:scale-[0.98] inline-flex items-center gap-1.5"
             >
               <RefreshIcon className="w-3.5 h-3.5" />
@@ -2438,6 +2441,14 @@ export function DashboardClient() {
                             const cyGross = getY(d.gross_revenue);
                             const cyNet = getY(d.net_profit);
                             const isPointActive = activePointIndex === i;
+                            const labelStep = timeline.length > 14 ? Math.ceil(timeline.length / 10) : 1;
+                            const showDateLabel =
+                              timeline.length <= 14 ||
+                              isPointActive ||
+                              i === 0 ||
+                              i === timeline.length - 1 ||
+                              (i % labelStep === 0 && timeline.length - 1 - i >= Math.ceil(labelStep / 2));
+                            const baseRadius = timeline.length > 45 ? 2.2 : 3.5;
 
                             return (
                               <g
@@ -2450,6 +2461,13 @@ export function DashboardClient() {
                                 }}
                                 className="cursor-pointer"
                               >
+                                <rect
+                                  x={cx - 8}
+                                  y={padY}
+                                  width={16}
+                                  height={H}
+                                  fill="transparent"
+                                />
                                 {isPointActive && (
                                   <>
                                     <line
@@ -2485,29 +2503,31 @@ export function DashboardClient() {
                                 <circle
                                   cx={cx}
                                   cy={cyGross}
-                                  r={isPointActive ? 6 : 3.5}
+                                  r={isPointActive ? 6 : baseRadius}
                                   fill="#b45309"
                                   stroke="#ffffff"
-                                  strokeWidth="2"
+                                  strokeWidth={timeline.length > 45 && !isPointActive ? 1 : 2}
                                 />
                                 <circle
                                   cx={cx}
                                   cy={cyNet}
-                                  r={isPointActive ? 6 : 3.5}
+                                  r={isPointActive ? 6 : baseRadius}
                                   fill="#059669"
                                   stroke="#ffffff"
-                                  strokeWidth="2"
+                                  strokeWidth={timeline.length > 45 && !isPointActive ? 1 : 2}
                                 />
-                                <text
-                                  x={cx}
-                                  y={padY + H + 18}
-                                  textAnchor="middle"
-                                  className={`text-[10px] font-mono transition-colors ${
-                                    isPointActive ? "fill-stone-900 font-bold" : "fill-stone-400"
-                                  }`}
-                                >
-                                  {formatShortDateBR(d.date)}
-                                </text>
+                                {showDateLabel && (
+                                  <text
+                                    x={cx}
+                                    y={padY + H + 18}
+                                    textAnchor="middle"
+                                    className={`text-[10px] font-mono transition-colors ${
+                                      isPointActive ? "fill-stone-900 font-bold" : "fill-stone-400"
+                                    }`}
+                                  >
+                                    {formatShortDateBR(d.date)}
+                                  </text>
+                                )}
                               </g>
                             );
                           })}
@@ -2582,7 +2602,17 @@ export function DashboardClient() {
             {data?.monthly_history && data.monthly_history.length > 0 && (
               <div className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs relative overflow-hidden">
                 {(() => {
-                  const rawHistory = data.monthly_history;
+                  const fullHistory = data.monthly_history;
+                  const customStartYm = periodMode === "custom" && customStartDate ? customStartDate.slice(0, 7) : null;
+                  const customEndYm = periodMode === "custom" && customEndDate ? customEndDate.slice(0, 7) : null;
+                  const filteredHistory =
+                    customStartYm && customEndYm
+                      ? fullHistory.filter((m) => m.month >= customStartYm && m.month <= customEndYm)
+                      : fullHistory;
+                  const rawHistory = filteredHistory.length > 0 ? filteredHistory : fullHistory;
+                  const isCustomSubset = Boolean(
+                    customStartYm && customEndYm && rawHistory.length < fullHistory.length,
+                  );
                   const now = new Date();
                   const currentDay = now.getDate();
                   const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -2677,7 +2707,7 @@ export function DashboardClient() {
                               <span>Evolução Mensal de Faturamento &amp; Vendas</span>
                             </h2>
                             <span className="text-[10px] bg-amber-100 text-amber-900 font-bold px-2.5 py-0.5 rounded-full border border-amber-200 uppercase tracking-wide">
-                              Série Histórica
+                              {isCustomSubset ? "Período Selecionado" : "Série Histórica"}
                             </span>
                           </div>
                           <p className="text-xs text-stone-500 mt-0.5">

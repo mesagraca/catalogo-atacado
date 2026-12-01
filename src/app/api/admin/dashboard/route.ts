@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { hasAdminAccess } from "@/lib/admin-access";
 import { supabaseAdmin } from "@/lib/supabase";
 import { trayApiFetch } from "@/lib/tray-client";
+import {
+  syncRecentTrayOrdersToSupabase,
+  loadHistoricalOrdersFromSupabase,
+} from "@/lib/tray-orders-sync";
 import marketplacePricesData from "@/data/marketplace_prices.json";
+
+export const maxDuration = 60;
 import {
   resolveExactProductCostDetails,
   isOwnProductionTextile,
@@ -197,77 +203,22 @@ interface AllTimeCache {
 }
 let allTimeProductsCache: AllTimeCache | null = null;
 
-interface AllTimeOrdersCache {
+interface LiveTrayProductEntry {
+  stock: number;
+  name?: string;
+  sku?: string;
+  image_url?: string;
+  price?: number;
+  cost_price?: number;
+  is_active: boolean;
+}
+
+interface LiveTrayProductsCache {
   timestamp: number;
-  orders: Array<{
-    id: string;
-    date: string;
-    status: string;
-    total: string;
-    partial_total: string;
-    point_sale?: string;
-  }>;
+  entries: Map<number, LiveTrayProductEntry>;
 }
-let allTimeOrdersCache: AllTimeOrdersCache | null = null;
+let liveTrayProductsCache: LiveTrayProductsCache | null = null;
 const ALL_TIME_CACHE_TTL = 10 * 60 * 1000;
-
-async function getAllTimeOrders(): Promise<Array<{
-  id: string;
-  date: string;
-  status: string;
-  total: string;
-  partial_total: string;
-  point_sale?: string;
-}>> {
-  if (allTimeOrdersCache && Date.now() - allTimeOrdersCache.timestamp < ALL_TIME_CACHE_TTL) {
-    return allTimeOrdersCache.orders;
-  }
-
-  try {
-    let page = 1;
-    const allOrders: Array<{
-      id: string;
-      date: string;
-      status: string;
-      total: string;
-      partial_total: string;
-      point_sale?: string;
-    }> = [];
-
-    while (true) {
-      const res = await trayApiFetch<{
-        Orders?: Array<{
-          Order: {
-            id: string;
-            date: string;
-            status: string;
-            total: string;
-            partial_total: string;
-            point_sale?: string;
-          };
-        }>;
-        paging?: { total: number };
-      }>(`orders?page=${page}&limit=50`);
-
-      const ords = res.Orders || [];
-      if (!ords.length) break;
-      for (const item of ords) {
-        allOrders.push(item.Order);
-      }
-      if (allOrders.length >= (res.paging?.total || 0)) break;
-      page++;
-    }
-
-    allTimeOrdersCache = {
-      timestamp: Date.now(),
-      orders: allOrders,
-    };
-    return allOrders;
-  } catch (err) {
-    console.warn("[Dashboard:API] Falha ao buscar todos os pedidos históricos da Tray:", err);
-    return allTimeOrdersCache?.orders || [];
-  }
-}
 
 const MONTH_NAMES_PT: Record<string, { short: string; full: string }> = {
   "01": { short: "Jan", full: "Janeiro" },
@@ -384,9 +335,10 @@ function getMonthlySalesHistory(
 }
 
 async function getAllTimeProducts(
+  allHistoricalOrders: TrayCompleteOrder[],
   costMapByTrayId: Map<number, { cost: number; sku: string; name: string; image_url?: string; stock?: number }>,
   costMapBySku: Map<string, { cost: number; name: string; image_url?: string; stock?: number }>,
-  liveTrayProductsMap: Map<number, { stock: number; name?: string; sku?: string; image_url?: string; price?: number; cost_price?: number; is_active: boolean }>,
+  liveTrayProductsMap: Map<number, LiveTrayProductEntry>,
   mktPricesMap: Record<string, { sku: string; base_price?: number; channels?: Record<string, number | undefined> }>
 ): Promise<ProductProfitSummary[]> {
   if (allTimeProductsCache && Date.now() - allTimeProductsCache.timestamp < ALL_TIME_CACHE_TTL) {
@@ -394,71 +346,6 @@ async function getAllTimeProducts(
   }
 
   try {
-    const ordersMap = new Map<string, { point_sale?: string; status?: string }>();
-    const allHistoricalOrders = await getAllTimeOrders();
-    for (const o of allHistoricalOrders) {
-      ordersMap.set(String(o.id), o);
-    }
-
-    let page = 1;
-    let allSold: any[] = [];
-    while (true) {
-      const res = await trayApiFetch<{ ProductsSolds?: any[]; paging?: { total: number } }>(
-        `products_solds?page=${page}&limit=50`,
-      );
-      const items = res.ProductsSolds || [];
-      if (!items.length) break;
-      allSold = allSold.concat(items);
-      if (allSold.length >= (res.paging?.total || 0)) break;
-      page++;
-    }
-
-    // Buscar detalhes e cost_price na Tray API para produtos da série histórica não mapeados
-    const missingPids = new Set<number>();
-    for (const item of allSold) {
-      const pid = Number(item.ProductsSold?.product_id);
-      if (pid > 0 && !liveTrayProductsMap.has(pid)) {
-        missingPids.add(pid);
-      }
-    }
-
-    if (missingPids.size > 0) {
-      const missingArr = Array.from(missingPids);
-      const concurrency = 6;
-      for (let i = 0; i < missingArr.length; i += concurrency) {
-        const chunk = missingArr.slice(i, i + concurrency);
-        await Promise.all(
-          chunk.map(async (pid) => {
-            try {
-              const res = await trayApiFetch<{ Product: any }>(`products/${pid}`);
-              if (res && res.Product) {
-                const p = res.Product;
-                const stockNum = Math.max(0, Number(p.stock || 0));
-                const img =
-                  p.ProductImage?.[0]?.thumbs?.["90"]?.https ||
-                  p.ProductImage?.[0]?.thumbs?.["90"]?.http ||
-                  p.ProductImage?.[0]?.https ||
-                  p.ProductImage?.[0]?.http;
-                const isAvail = p.available === "1" || p.available === 1 || p.available == null;
-                const isAct = p.active === "1" || p.active === 1 || p.active == null;
-                liveTrayProductsMap.set(pid, {
-                  stock: stockNum,
-                  name: p.name,
-                  sku: p.reference,
-                  image_url: img,
-                  price: p.price ? Number(p.price) : undefined,
-                  cost_price: p.cost_price ? Number(p.cost_price) : undefined,
-                  is_active: isAvail && isAct,
-                });
-              }
-            } catch {
-              // ignora falha de busca de produto avulso
-            }
-          })
-        );
-      }
-    }
-
     const productStats = new Map<
       string,
       {
@@ -479,71 +366,80 @@ async function getAllTimeProducts(
       }
     >();
 
-    for (const item of allSold) {
-      const s = item.ProductsSold;
-      const order = ordersMap.get(String(s.order_id));
-      if (order && (order.status || "").toUpperCase().includes("CANCELADO")) {
+    for (const orderWrap of allHistoricalOrders) {
+      const order = orderWrap.Order;
+      if ((order.status || "").toUpperCase().includes("CANCELADO")) {
         continue;
       }
 
-      const channel = resolveSalesChannel(order?.point_sale);
-      const skuKey = (s.reference || "").toUpperCase().trim();
-      const mapKey = `${channel}:${skuKey || s.product_id}`;
+      const channel = resolveSalesChannel(order.point_sale);
+      const productsSubtotal = Number(order.partial_total || 0);
+      const discountValue = Number(order.discount || 0);
+      const discountRatio =
+        productsSubtotal > 0 && discountValue > 0
+          ? Math.max(0, (productsSubtotal - discountValue) / productsSubtotal)
+          : 1;
 
-      const qty = Number(s.quantity || 1);
-      const itemPrice = Number(s.price || 0);
-      const itemRevenue = itemPrice * qty;
+      for (const item of order.ProductsSold || []) {
+        const s = item.ProductsSold;
+        const skuKey = (s.reference || "").toUpperCase().trim();
+        const mapKey = `${channel}:${skuKey || s.product_id}`;
 
-      const dbInfo = costMapBySku.get(skuKey) || costMapByTrayId.get(Number(s.product_id));
-      const liveInfo = liveTrayProductsMap.get(Number(s.product_id));
+        const qty = Number(s.quantity || 1);
+        const itemPrice = Number(s.price || 0) * discountRatio;
+        const itemRevenue = itemPrice * qty;
 
-      const fallbackCost = liveInfo?.cost_price || dbInfo?.cost || Number(s.cost_price || 0);
-      const costDetails = resolveExactProductCostDetails(
-        liveInfo?.name || s.name,
-        liveInfo?.sku || skuKey,
-        fallbackCost,
-        itemPrice
-      );
-      const itemCost = (costDetails.cost || 0) * qty;
+        const dbInfo = costMapBySku.get(skuKey) || costMapByTrayId.get(Number(s.product_id));
+        const liveInfo = liveTrayProductsMap.get(Number(s.product_id));
 
-      const comm = calculateDetailedCommission(channel, itemPrice, qty);
+        const fallbackCost = liveInfo?.cost_price || dbInfo?.cost || Number(s.cost_price || 0);
+        const costDetails = resolveExactProductCostDetails(
+          liveInfo?.name || s.name,
+          liveInfo?.sku || skuKey,
+          fallbackCost,
+          itemPrice
+        );
+        const itemCost = (costDetails.cost || 0) * qty;
 
-      const img = liveInfo?.image_url ||
-                s.ProductSoldImage?.[0]?.thumbs?.["90"]?.https ||
-                s.ProductSoldImage?.[0]?.thumbs?.["90"]?.http ||
-                s.ProductSoldImage?.[0]?.https ||
-                s.ProductSoldImage?.[0]?.http ||
-                dbInfo?.image_url;
+        const comm = calculateDetailedCommission(channel, itemPrice, qty);
 
-      const stock = liveInfo?.stock ?? dbInfo?.stock ?? 0;
+        const img = liveInfo?.image_url ||
+                  s.ProductSoldImage?.[0]?.thumbs?.["90"]?.https ||
+                  s.ProductSoldImage?.[0]?.thumbs?.["90"]?.http ||
+                  s.ProductSoldImage?.[0]?.https ||
+                  s.ProductSoldImage?.[0]?.http ||
+                  dbInfo?.image_url;
 
-      if (!productStats.has(mapKey)) {
-        productStats.set(mapKey, {
-          product_id: s.product_id,
-          sku: liveInfo?.sku || s.reference || `PRD-${s.product_id}`,
-          name: liveInfo?.name || s.name,
-          image_url: img,
-          stock_quantity: stock,
-          channel,
-          units_sold: 0,
-          total_revenue: 0,
-          total_cost: 0,
-          total_commissions: 0,
-          percentage_commissions: 0,
-          fixed_fees: 0,
-          is_own_production: isOwnProductionTextile(s.name, skuKey),
-          has_missing_cost: costDetails.has_missing_cost || costDetails.cost === 0,
-        });
+        const stock = liveInfo?.stock ?? dbInfo?.stock ?? 0;
+
+        if (!productStats.has(mapKey)) {
+          productStats.set(mapKey, {
+            product_id: s.product_id,
+            sku: liveInfo?.sku || s.reference || `PRD-${s.product_id}`,
+            name: liveInfo?.name || s.name,
+            image_url: img,
+            stock_quantity: stock,
+            channel,
+            units_sold: 0,
+            total_revenue: 0,
+            total_cost: 0,
+            total_commissions: 0,
+            percentage_commissions: 0,
+            fixed_fees: 0,
+            is_own_production: isOwnProductionTextile(s.name, skuKey),
+            has_missing_cost: costDetails.has_missing_cost || costDetails.cost === 0,
+          });
+        }
+
+        const curr = productStats.get(mapKey)!;
+        curr.units_sold += qty;
+        curr.total_revenue += itemRevenue;
+        curr.total_cost += itemCost;
+        curr.total_commissions += comm.total_fee;
+        curr.percentage_commissions += comm.percentage_amount;
+        curr.fixed_fees += comm.fixed_fee;
+        if (!curr.image_url && img) curr.image_url = img;
       }
-
-      const curr = productStats.get(mapKey)!;
-      curr.units_sold += qty;
-      curr.total_revenue += itemRevenue;
-      curr.total_cost += itemCost;
-      curr.total_commissions += comm.total_fee;
-      curr.percentage_commissions += comm.percentage_amount;
-      curr.fixed_fees += comm.fixed_fee;
-      if (!curr.image_url && img) curr.image_url = img;
     }
 
     const result: ProductProfitSummary[] = Array.from(productStats.values()).map((p) => {
@@ -621,7 +517,7 @@ export async function GET(request: Request) {
 
   if (isRefresh) {
     allTimeProductsCache = null;
-    allTimeOrdersCache = null;
+    liveTrayProductsCache = null;
   }
 
   try {
@@ -683,38 +579,51 @@ export async function GET(request: Request) {
       }
     }
 
-    // 2. Buscar pedidos na Tray com Graceful Degradation (não quebra a dashboard se a Tray oscilar ou expirar)
-    let rawOrders: TrayOrderItem[] = [];
+    // 2. Sincronizar pedidos recentes da Tray para o Supabase e carregar histórico completo
     let trayWarning: string | null = null;
-
-    try {
-      const ordersListRes = await trayApiFetch<{ Orders?: TrayOrderItem[] }>(
-        "orders?sort=id_desc&limit=50&page=1",
-      );
-      rawOrders = ordersListRes?.Orders || [];
-      const oldestOrderDate = rawOrders[rawOrders.length - 1]?.Order?.date;
-
-      if (days > 40 || (oldestOrderDate && oldestOrderDate > startDate)) {
-        try {
-          const ordersPage2Res = await trayApiFetch<{ Orders?: TrayOrderItem[] }>(
-            "orders?sort=id_desc&limit=50&page=2",
-          );
-          if (ordersPage2Res?.Orders) {
-            rawOrders = [...rawOrders, ...ordersPage2Res.Orders];
-          }
-        } catch (err) {
-          console.warn("[Dashboard:API] Falha ao carregar página 2 de pedidos:", err);
-        }
-      }
-    } catch (trayErr: unknown) {
-      const msg = trayErr instanceof Error ? trayErr.message : String(trayErr);
-      trayWarning = `Conexão com a Tray Commerce temporariamente indisponível (${msg}). O catálogo e anúncios continuam operando normalmente.`;
-      console.warn("[Dashboard:API] Aviso de conexão com a Tray:", msg);
+    const syncRes = await syncRecentTrayOrdersToSupabase({ force: isRefresh });
+    if (syncRes.warning) {
+      trayWarning = syncRes.warning;
     }
 
-    // Calcular KPIs oficiais idênticos aos do painel da Tray
-    const periodOrders = rawOrders.filter((o) => {
-      const orderDate = o.Order.date;
+    let allHistoricalCompleteOrders: TrayCompleteOrder[] = [];
+    try {
+      allHistoricalCompleteOrders = (await loadHistoricalOrdersFromSupabase()) as TrayCompleteOrder[];
+    } catch (dbErr: unknown) {
+      const msg = dbErr instanceof Error ? dbErr.message : String(dbErr);
+      console.warn("[Dashboard:API] Falha ao ler tray_orders_history do Supabase:", msg);
+    }
+
+    // Fallback de segurança caso a tabela histórica esteja vazia
+    if (allHistoricalCompleteOrders.length === 0) {
+      try {
+        let fallbackPage = 1;
+        const fallbackSummaries: TrayOrderItem[] = [];
+        while (fallbackPage <= 10) {
+          const res = await trayApiFetch<{ Orders?: TrayOrderItem[]; paging?: { total: number } }>(
+            `orders?sort=id_desc&limit=50&page=${fallbackPage}`,
+          );
+          const list = res?.Orders || [];
+          if (!list.length) break;
+          fallbackSummaries.push(...list);
+          if (fallbackSummaries.length >= Number(res?.paging?.total || 0)) break;
+          fallbackPage++;
+        }
+        allHistoricalCompleteOrders = fallbackSummaries.map((item) => ({
+          Order: {
+            ...item.Order,
+            ProductsSold: [],
+          },
+        }));
+      } catch (trayErr: unknown) {
+        const msg = trayErr instanceof Error ? trayErr.message : String(trayErr);
+        trayWarning = `Conexão com a Tray Commerce temporariamente indisponível (${msg}). O catálogo e anúncios continuam operando normalmente.`;
+      }
+    }
+
+    // Calcular KPIs oficiais do período selecionado [startDate, endDate]
+    const periodOrders = allHistoricalCompleteOrders.filter((o) => {
+      const orderDate = String(o.Order.date || "").split(" ")[0];
       return orderDate >= startDate && orderDate <= endDate;
     });
 
@@ -746,8 +655,8 @@ export async function GET(request: Request) {
     const trayAvgTicket =
       periodOrders.length > 0 ? trayTotalOrdersRevenue / periodOrders.length : 0;
 
-    // Filtrar pedidos para a apuração conforme o status selecionado
-    const validOrders = periodOrders.filter((o) => {
+    // 3. Filtrar pedidos completos conforme o status selecionado (já hidratados no Supabase)
+    const completeOrders: TrayCompleteOrder[] = periodOrders.filter((o) => {
       const status = (o.Order.status || "").toUpperCase();
       if (statusParam === "approved") {
         return !status.includes("CANCELADO");
@@ -758,51 +667,10 @@ export async function GET(request: Request) {
       if (statusParam === "cancelled") {
         return status.includes("CANCELADO");
       }
-      // "all" ou qualquer outro status
       return true;
     });
 
-    // 3. Buscar detalhes completos dos pedidos para analisar produtos vendidos com retry e blindagem anti-perda
-    const completeOrders: TrayCompleteOrder[] = [];
-    const concurrency = 4; // Concorrência otimizada para estabilidade e evitar rate-limit na Tray
-
-    for (let i = 0; i < validOrders.length; i += concurrency) {
-      const chunk = validOrders.slice(i, i + concurrency);
-      const chunkPromises = chunk.map(async (o) => {
-        const orderId = o.Order.id;
-        // Tenta até 3 vezes com backoff progressivo caso a Tray oscile
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            const res = await trayApiFetch<TrayCompleteOrder>(`orders/${orderId}/complete`);
-            if (res && res.Order) {
-              return res;
-            }
-          } catch (err) {
-            if (attempt === 3) {
-              console.warn(`[Dashboard:API] Falha ao obter /complete do pedido #${orderId}. Ativando fallback resiliente.`);
-            } else {
-              await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
-            }
-          }
-        }
-
-        // Fallback garantido: caso /complete falhe nas 3 tentativas, preserva o pedido
-        // a partir dos dados já carregados no pedido principal (validOrders)
-        return {
-          Order: {
-            ...o.Order,
-            ProductsSold: (o.Order as any).ProductsSold || [],
-          },
-        } as TrayCompleteOrder;
-      });
-
-      const resolved = await Promise.all(chunkPromises);
-      for (const item of resolved) {
-        if (item && item.Order) completeOrders.push(item);
-      }
-    }
-
-    // 3.1. Buscar dados de estoque e catálogo 100% AO VIVO direto da Tray API
+    // 3.1. Buscar dados de estoque e catálogo AO VIVO na Tray API com cache em memória (TTL 10min)
     const uniqueProductIds = new Set<number>();
     for (const item of completeOrders) {
       for (const pSold of item.Order.ProductsSold || []) {
@@ -830,23 +698,18 @@ export async function GET(request: Request) {
       }>;
     }
 
-    const liveTrayProductsMap = new Map<
-      number,
-      {
-        stock: number;
-        name?: string;
-        sku?: string;
-        image_url?: string;
-        price?: number;
-        cost_price?: number;
-        is_active: boolean;
-      }
-    >();
+    const hasValidProductCache =
+      liveTrayProductsCache && Date.now() - liveTrayProductsCache.timestamp < ALL_TIME_CACHE_TTL;
+    const liveTrayProductsMap = hasValidProductCache
+      ? new Map<number, LiveTrayProductEntry>(liveTrayProductsCache!.entries)
+      : new Map<number, LiveTrayProductEntry>();
 
-    const productIdsArray = Array.from(uniqueProductIds);
+    const missingProductIds = Array.from(uniqueProductIds).filter(
+      (pid) => !liveTrayProductsMap.has(pid),
+    );
     const prodConcurrency = 6;
-    for (let i = 0; i < productIdsArray.length; i += prodConcurrency) {
-      const chunk = productIdsArray.slice(i, i + prodConcurrency);
+    for (let i = 0; i < missingProductIds.length; i += prodConcurrency) {
+      const chunk = missingProductIds.slice(i, i + prodConcurrency);
       const chunkPromises = chunk.map(async (pid) => {
         try {
           const res = await trayApiFetch<{ Product: TrayProductDirect }>(`products/${pid}`);
@@ -879,6 +742,11 @@ export async function GET(request: Request) {
       });
       await Promise.all(chunkPromises);
     }
+
+    liveTrayProductsCache = {
+      timestamp: Date.now(),
+      entries: new Map(liveTrayProductsMap),
+    };
 
     // 4. Estruturas para acumulação
     const channelStats: Record<
@@ -1357,9 +1225,15 @@ export async function GET(request: Request) {
       a.date.localeCompare(b.date),
     );
 
-    const allHistoricalOrders = await getAllTimeOrders();
-    const monthlyHistory = getMonthlySalesHistory(allHistoricalOrders);
-    const allTimeRaw = await getAllTimeProducts(costMapByTrayId, costMapBySku, liveTrayProductsMap, mktPricesMap);
+    const allHistoricalOrderSummaries = allHistoricalCompleteOrders.map((item) => item.Order);
+    const monthlyHistory = getMonthlySalesHistory(allHistoricalOrderSummaries);
+    const allTimeRaw = await getAllTimeProducts(
+      allHistoricalCompleteOrders,
+      costMapByTrayId,
+      costMapBySku,
+      liveTrayProductsMap,
+      mktPricesMap,
+    );
     const allTimeProducts = scope === "textil" ? allTimeRaw.filter(p => p.is_own_production) : allTimeRaw;
 
     const responsePayload: DashboardResponse = {

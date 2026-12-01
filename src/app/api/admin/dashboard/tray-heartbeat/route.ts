@@ -1,17 +1,22 @@
 import { NextResponse } from "next/server";
 import { getValidTraySession, getTraySession, isTokenExpiringSoon } from "@/lib/tray-client";
+import { syncRecentTrayOrdersToSupabase } from "@/lib/tray-orders-sync";
+
+export const maxDuration = 60;
 
 /**
- * Endpoint de monitoramento e renovação automática (Heartbeat) da sessão da Tray Commerce.
+ * Endpoint de monitoramento, renovação preventiva e backup incremental diário da Tray Commerce.
  *
  * @description
  * 1. Verifica o status do token de acesso e do refresh token.
  * 2. Se o token estiver a menos de 30 minutos de expirar, renova preventivamente via Mutex.
- * 3. Retorna diagnóstico completo de conectividade para jobs de automação e painel de controle.
+ * 3. Sincroniza pedidos recentes (janela de 90 dias) para `tray_orders_history` no Supabase,
+ *    preservando o histórico permanente mesmo após a expiração da janela de listagem da Tray.
+ * 4. Retorna diagnóstico completo de conectividade e contagem de pedidos sincronizados.
  *
- * @returns {Promise<NextResponse>} Resumo do estado da sessão
+ * @returns {Promise<NextResponse>} Resumo do estado da sessão e da sincronização de pedidos
  * @category Integrations
- * @since v3.1.0
+ * @since v3.4.0
  */
 export async function GET() {
   try {
@@ -25,13 +30,17 @@ export async function GET() {
 
     const wasExpiringSoon = isTokenExpiringSoon(initialSession, 30);
     const validSession = await getValidTraySession();
+    const syncResult = await syncRecentTrayOrdersToSupabase({ force: true });
 
     return NextResponse.json({
       ok: true,
       message: wasExpiringSoon
-        ? "Token da Tray Commerce renovado preventivamente com sucesso."
-        : "Sessão da Tray Commerce saudável e ativa.",
+        ? "Token da Tray Commerce renovado preventivamente e pedidos sincronizados."
+        : "Sessão da Tray Commerce saudável e histórico de pedidos sincronizado.",
       was_renewed: wasExpiringSoon,
+      orders_synced: syncResult.syncedCount,
+      orders_checked: syncResult.totalRecentChecked,
+      orders_sync_warning: syncResult.warning,
       api_base: validSession.api_base,
       date_expiration_access_token: validSession.date_expiration_access_token,
       date_expiration_refresh_token: validSession.date_expiration_refresh_token,
