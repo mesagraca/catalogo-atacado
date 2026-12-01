@@ -1,6 +1,7 @@
 "use client";
 
 import { MarketplaceHealthClient } from "./marketplace-health-client";
+import { PricingCalculatorClient } from "./pricing-calculator-client";
 import { getOrderStatusBadge } from "@/lib/order-status-badge";
 
 import { useEffect, useState, useTransition, useRef, Fragment } from "react";
@@ -448,7 +449,7 @@ function getChannelKey(channelName: string): SalesChannel {
   return "site";
 }
 
-type DashboardTab = "caixa" | "produtos" | "pedidos" | "anuncios" | "saude";
+type DashboardTab = "caixa" | "produtos" | "pedidos" | "anuncios" | "saude" | "precificacao";
 
 /**
  * Dashboard Financeira Operacional da Mesa & Graça — Versão Ultra-Simples e Transparente.
@@ -2302,6 +2303,20 @@ export function DashboardClient() {
             <span>Saúde dos Marketplaces</span>
             <span className="text-[11px] sm:text-xs bg-amber-100 text-amber-900 border border-amber-300 px-1.5 sm:px-2 py-0.5 rounded-full font-bold">
               Diagnóstico
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab("precificacao")}
+            className={`min-h-[44px] py-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition inline-flex items-center gap-1.5 sm:gap-2 active:scale-[0.98] ${
+              activeTab === "precificacao"
+                ? "border-amber-950 text-amber-950 font-bold"
+                : "border-transparent text-stone-500 hover:text-stone-800"
+            }`}
+          >
+            <TagIcon className="w-4 h-4 flex-shrink-0 text-amber-700" />
+            <span>Precificação</span>
+            <span className="text-[11px] sm:text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 sm:px-2 py-0.5 rounded-full font-bold">
+              Simulador
             </span>
           </button>
         </nav>
@@ -5818,6 +5833,15 @@ export function DashboardClient() {
         })()}
         {activeTab === "saude" && (
           <MarketplaceHealthClient />
+        )}
+        {activeTab === "precificacao" && (
+          <PricingCalculatorClient
+            catalogProducts={
+              data?.all_time_products && data.all_time_products.length > 0
+                ? data.all_time_products
+                : data?.products || []
+            }
+          />
         )}
       </main>
 
