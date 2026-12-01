@@ -492,6 +492,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawStartDate = searchParams.get("start_date");
   const rawEndDate = searchParams.get("end_date");
+  const isAllTimePeriod = searchParams.get("period") === "all";
 
   let startDate: string;
   let endDate: string;
@@ -619,6 +620,19 @@ export async function GET(request: Request) {
         const msg = trayErr instanceof Error ? trayErr.message : String(trayErr);
         trayWarning = `Conexão com a Tray Commerce temporariamente indisponível (${msg}). O catálogo e anúncios continuam operando normalmente.`;
       }
+    }
+
+    // Quando period=all, ajusta startDate automaticamente para o primeiro pedido histórico da loja
+    if (isAllTimePeriod) {
+      const validDates = allHistoricalCompleteOrders
+        .map((o) => String(o.Order.date || "").split(" ")[0])
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+        .sort();
+      endDate = new Date().toISOString().split("T")[0];
+      startDate = validDates[0] || endDate;
+      const diffMs =
+        new Date(`${endDate}T12:00:00`).getTime() - new Date(`${startDate}T12:00:00`).getTime();
+      days = Math.max(1, Math.round(diffMs / (24 * 60 * 60 * 1000)) + 1);
     }
 
     // Calcular KPIs oficiais do período selecionado [startDate, endDate]

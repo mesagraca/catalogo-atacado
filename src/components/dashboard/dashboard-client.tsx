@@ -472,7 +472,7 @@ export function DashboardClient() {
   const [error, setError] = useState<string | null>(null);
 
   // Modos de Período & Filtros Avançados
-  type PeriodMode = "7d" | "15d" | "30d" | "mtd" | "custom";
+  type PeriodMode = "7d" | "15d" | "30d" | "mtd" | "all" | "custom";
   const [periodMode, setPeriodMode] = useState<PeriodMode>("30d");
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
@@ -666,7 +666,13 @@ export function DashboardClient() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `relatorio-lucro-mesaegraca-${days}dias.csv`);
+    const csvSuffix =
+      periodMode === "all"
+        ? "todo-periodo"
+        : periodMode === "custom" && customStartDate && customEndDate
+        ? `${customStartDate}-a-${customEndDate}`
+        : `${days}dias`;
+    link.setAttribute("download", `relatorio-lucro-mesaegraca-${csvSuffix}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -700,7 +706,9 @@ export function DashboardClient() {
     setError(null);
     try {
       let queryUrl = `/api/admin/dashboard?channel=${channel}&status=${orderViewMode}&scope=${scope}`;
-      if (periodMode === "mtd") {
+      if (periodMode === "all") {
+        queryUrl += "&period=all";
+      } else if (periodMode === "mtd") {
         const mtd = getMtdDates();
         queryUrl += `&start_date=${mtd.startDate}&end_date=${mtd.endDate}`;
       } else if (periodMode === "custom" && customStartDate && customEndDate) {
@@ -1737,6 +1745,26 @@ export function DashboardClient() {
                 title={`Do dia 1º até o dia de hoje (${getMtdDates().label})`}
               >
                 Este Mês
+              </button>
+
+              {/* Botão Tudo (Desde o início) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodMode("all");
+                  setCustomStartDate("");
+                  setCustomEndDate("");
+                  setTempCustomStart("");
+                  setTempCustomEnd("");
+                }}
+                className={`text-xs font-semibold px-3 py-1.5 min-h-[36px] rounded-lg transition active:scale-[0.98] inline-flex items-center justify-center ${
+                  periodMode === "all"
+                    ? "bg-amber-950 text-white shadow-xs font-bold"
+                    : "text-stone-700 hover:bg-stone-100"
+                }`}
+                title="Todo o histórico da loja desde o primeiro pedido registrado"
+              >
+                Tudo
               </button>
             </div>
 
