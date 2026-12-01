@@ -1,0 +1,1189 @@
+{
+  "MES-FIB-NAU-062": {
+    "sku": "MES-FIB-NAU-062",
+    "name": "Porta Guardanapo Margarida Fibra Natural - Kit 2 Un",
+    "base_price": 38.45,
+    "channels": {
+      "shopee": 53.13,
+      "mercadolivre": 112.9,
+      "site": 38.45
+    }
+  },
+  "MES-MAD-CLA-070": {
+    "sku": "MES-MAD-CLA-070",
+    "name": "Porta Guardanapo Lírio Provence - Kit 2 Un",
+    "base_price": 30,
+    "channels": {
+      "shopee": 42.5,
+      "mercadolivre": 25.5,
+      "site": 30
+    }
+  },
+  "MES-MAD-CLA-071": {
+    "sku": "MES-MAD-CLA-071",
+    "name": "Porta Guardanapo Lavanda Provençal",
+    "channels": {
+      "shopee": 55.63,
+      "mercadolivre": 31.5
+    }
+  },
+  "MES-MAD-TRO-072": {
+    "sku": "MES-MAD-TRO-072",
+    "name": "Porta Guardanapo Limone Toscano - Kit 2 Un",
+    "base_price": 31.8,
+    "channels": {
+      "shopee": 44.75,
+      "mercadolivre": 29,
+      "site": 31.8
+    }
+  },
+  "MES-MAD-CLA-073": {
+    "sku": "MES-MAD-CLA-073",
+    "name": "Porta Guardanapo Cereja Mediterrânea - Kit 2 Un",
+    "channels": {
+      "shopee": 36.12,
+      "mercadolivre": 30.2
+    }
+  },
+  "MES-MAD-NAU-074": {
+    "sku": "MES-MAD-NAU-074",
+    "name": "Porta Guardanapo Estrela Náutica - Kit 2 Un",
+    "base_price": 33.8,
+    "channels": {
+      "shopee": 47.25,
+      "mercadolivre": 27.8,
+      "site": 33.8
+    }
+  },
+  "MES-MAD-AFE-075": {
+    "sku": "MES-MAD-AFE-075",
+    "name": "Porta Guardanapo Costela de Adão Tropical - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 40.37,
+      "mercadolivre": 25.4,
+      "site": 27.8
+    }
+  },
+  "MES-MAD-AFE-076": {
+    "sku": "MES-MAD-AFE-076",
+    "name": "Porta Guardanapo Medalhão Esmeralda - Kit 2 Un",
+    "base_price": 46,
+    "channels": {
+      "shopee": 62.5,
+      "mercadolivre": 35.1,
+      "site": 46
+    }
+  },
+  "MES-MAD-AFE-077": {
+    "sku": "MES-MAD-AFE-077",
+    "name": "Porta Guardanapo Medalhão Âmbar - Kit 2 Un",
+    "base_price": 46,
+    "channels": {
+      "shopee": 62.5,
+      "mercadolivre": 35.1,
+      "site": 46
+    }
+  },
+  "MES-MAD-AFE-078": {
+    "sku": "MES-MAD-AFE-078",
+    "name": "Porta Guardanapo Costela de Adão Mediterrânea",
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 30.2
+    }
+  },
+  "MES-MAD-AFE-079": {
+    "sku": "MES-MAD-AFE-079",
+    "name": "Porta Guardanapo Alecrim",
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 31.5
+    }
+  },
+  "MES-MAD-AFE-080": {
+    "sku": "MES-MAD-AFE-080",
+    "name": "Porta Guardanapo Dália Rosé Provence - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "site": 27.8
+    }
+  },
+  "MES-MAD-AFE-081": {
+    "sku": "MES-MAD-AFE-081",
+    "name": "Porta Guardanapo Orquídea Sauvage - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 29,
+      "site": 35.8
+    }
+  },
+  "MES-MAD-NAU-082": {
+    "sku": "MES-MAD-NAU-082",
+    "name": "Porta Guardanapo Estrela Náutica Provence - Kit 2 Un",
+    "base_price": 37,
+    "channels": {
+      "shopee": 51.25,
+      "mercadolivre": 29.7,
+      "site": 37
+    }
+  },
+  "MES-NYL-COM-083": {
+    "sku": "MES-NYL-COM-083",
+    "name": "Kit Mesa Posta Xadrez Azul 2 Lugares - Completo",
+    "channels": {
+      "shopee": 153.02,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-COM-084": {
+    "sku": "MES-NYL-COM-084",
+    "name": "Kit Mesa Posta Xadrez Bordô 2 Lugares - Completo",
+    "channels": {
+      "shopee": 192.79,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-COM-085": {
+    "sku": "MES-NYL-COM-085",
+    "name": "Kit Mesa Posta Xadrez Laranja 2 Lugares - Completo",
+    "channels": {
+      "shopee": 153.02,
+      "mercadolivre": 61.8
+    }
+  },
+  "MES-NYL-COM-086": {
+    "sku": "MES-NYL-COM-086",
+    "name": "Kit Mesa Posta Xadrez Azul Marinho 2 Lugares - Completo",
+    "channels": {
+      "shopee": 153.02,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-COM-087": {
+    "sku": "MES-NYL-COM-087",
+    "name": "Kit Mesa Posta Xadrez Vermelho com Laço 2 Lugares - Completo",
+    "channels": {
+      "shopee": 192.79,
+      "mercadolivre": 106.9
+    }
+  },
+  "MES-NYL-COM-088": {
+    "sku": "MES-NYL-COM-088",
+    "name": "Kit Mesa Posta Xadrez Verde 2 Lugares - Completo",
+    "channels": {
+      "shopee": 192.79,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-CER-FRA-114": {
+    "sku": "MES-CER-FRA-114",
+    "name": "Prato de Sobremesa 19cm com Frase \"A Mesa Une\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-FRA-115": {
+    "sku": "MES-CER-FRA-115",
+    "name": "Prato de Sobremesa 19cm com Frase \"A Mesa Reúne o Que Importa\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-FRA-116": {
+    "sku": "MES-CER-FRA-116",
+    "name": "Prato de Sobremesa 19cm com Frase \"A Mesa Acolhe\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-FRA-117": {
+    "sku": "MES-CER-FRA-117",
+    "name": "Prato de Sobremesa 19cm com Frase \"Deus Habita Neste Lar\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-FRA-118": {
+    "sku": "MES-CER-FRA-118",
+    "name": "Prato de Sobremesa 19cm com Frase \"Aqui Mora o Amor\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-TEC-GRA-119": {
+    "sku": "MES-TEC-GRA-119",
+    "name": "Kit Mesa Posta Lavanda - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {
+      "shopee": 88,
+      "mercadolivre": 94.1
+    }
+  },
+  "MES-TEC-GRA-120": {
+    "sku": "MES-TEC-GRA-120",
+    "name": "Kit Mesa Posta Costela de Adão - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {
+      "mercadolivre": 92.2
+    }
+  },
+  "MES-TEC-GRA-121": {
+    "sku": "MES-TEC-GRA-121",
+    "name": "Kit Mesa Posta Alecrim - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {
+      "shopee": 166.98,
+      "mercadolivre": 94.1
+    }
+  },
+  "MES-TEC-GRA-122": {
+    "sku": "MES-TEC-GRA-122",
+    "name": "[SUBSTITUIDO] Kit Mesa Posta Oliveira 2 Lugares",
+    "channels": {}
+  },
+  "MES-NYL-COM-135": {
+    "sku": "MES-NYL-COM-135",
+    "name": "Kit Mesa Posta Xadrez Verde com Laço 2 Lugares - Completo",
+    "channels": {
+      "shopee": 192.79,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-COM-136": {
+    "sku": "MES-NYL-COM-136",
+    "name": "Kit Mesa Posta Xadrez Azul com Laço 2 Lugares - Completo",
+    "channels": {
+      "shopee": 153.02,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-COM-137": {
+    "sku": "MES-NYL-COM-137",
+    "name": "Kit Mesa Posta Xadrez Laranja com Laço 2 Lugares - Completo",
+    "channels": {
+      "shopee": 153.02,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-COM-138": {
+    "sku": "MES-NYL-COM-138",
+    "name": "Kit Mesa Posta Xadrez Azul Marinho com Laço 2 Lugares - Completo",
+    "channels": {
+      "shopee": 153.02,
+      "mercadolivre": 74.1
+    }
+  },
+  "MES-NYL-TEM-139": {
+    "sku": "MES-NYL-TEM-139",
+    "name": "Kit Mesa Posta Churrasco - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {}
+  },
+  "MES-NYL-TEM-140": {
+    "sku": "MES-NYL-TEM-140",
+    "name": "Kit Mesa Posta Hot Dog 2 Lugares - Completo",
+    "channels": {
+      "shopee": 178.2,
+      "mercadolivre": 69.3
+    }
+  },
+  "MES-NYL-TEM-141": {
+    "sku": "MES-NYL-TEM-141",
+    "name": "Kit Mesa Posta Feijoada - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {}
+  },
+  "MES-NYL-TEM-142": {
+    "sku": "MES-NYL-TEM-142",
+    "name": "Kit Mesa Posta Hambúrguer - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {}
+  },
+  "MES-TEC-JAM-143": {
+    "sku": "MES-TEC-JAM-143",
+    "name": "Lugar Americano Lavanda - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 70,
+      "mercadolivre": 39,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-144": {
+    "sku": "MES-TEC-GUA-144",
+    "name": "Guardanapo de Tecido Lavanda - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 48.33,
+      "mercadolivre": 29,
+      "site": 35.8
+    }
+  },
+  "MES-TEC-JAM-145": {
+    "sku": "MES-TEC-JAM-145",
+    "name": "Lugar Americano Costela de Adão - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 70,
+      "mercadolivre": 39,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-146": {
+    "sku": "MES-TEC-GUA-146",
+    "name": "Guardanapo de Tecido Costela de Adão - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 29,
+      "site": 35.8
+    }
+  },
+  "MES-TEC-JAM-147": {
+    "sku": "MES-TEC-JAM-147",
+    "name": "Lugar Americano Alecrim - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 70,
+      "mercadolivre": 39,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-148": {
+    "sku": "MES-TEC-GUA-148",
+    "name": "Guardanapo de Tecido Alecrim - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 29,
+      "site": 35.8
+    }
+  },
+  "MES-TEC-JAM-149": {
+    "sku": "MES-TEC-JAM-149",
+    "name": "Lugar Americano Oliveira - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 70,
+      "mercadolivre": 39,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-150": {
+    "sku": "MES-TEC-GUA-150",
+    "name": "Guardanapo de Tecido Oliveira - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 29,
+      "site": 35.8
+    }
+  },
+  "MES-PGU-ROS-151": {
+    "sku": "MES-PGU-ROS-151",
+    "name": "Porta Guardanapo Rosa Coral com Fibra - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 24.2,
+      "site": 27.8
+    }
+  },
+  "MES-PGU-PER-152": {
+    "sku": "MES-PGU-PER-152",
+    "name": "Porta Guardanapo Dourado com Pérolas - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 24.2,
+      "site": 27.8
+    }
+  },
+  "MES-PGU-CHA-153": {
+    "sku": "MES-PGU-CHA-153",
+    "name": "Porta Guardanapo Chapéu de Palha - Kit 2 Un",
+    "base_price": 25.8,
+    "channels": {
+      "shopee": 37.25,
+      "mercadolivre": 23,
+      "site": 25.8
+    }
+  },
+  "MES-PGU-VER-154": {
+    "sku": "MES-PGU-VER-154",
+    "name": "Porta Guardanapo Esferas Vermelhas Bordô - Kit 2 Un",
+    "base_price": 25.8,
+    "channels": {
+      "shopee": 37.25,
+      "mercadolivre": 23,
+      "site": 25.8
+    }
+  },
+  "MES-PGU-SUC-155": {
+    "sku": "MES-PGU-SUC-155",
+    "name": "Porta Guardanapo Suculenta Verde com Fibra - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 24.2,
+      "site": 27.8
+    }
+  },
+  "MES-PGU-NOT-156": {
+    "sku": "MES-PGU-NOT-156",
+    "name": "Porta Guardanapo Nó Trançado Cru - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 24.2,
+      "site": 27.8
+    }
+  },
+  "MES-PGU-DOU-157": {
+    "sku": "MES-PGU-DOU-157",
+    "name": "Porta Guardanapo Dourado com Esferas Metalizadas",
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 24.2
+    }
+  },
+  "MES-PGU-FLA-158": {
+    "sku": "MES-PGU-FLA-158",
+    "name": "Porta Guardanapo Flor Azul com Fibra - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 39.75,
+      "mercadolivre": 24.2,
+      "site": 27.8
+    }
+  },
+  "MES-NYL-JAM-159": {
+    "sku": "MES-NYL-JAM-159",
+    "name": "Lugar Americano Xadrez Verde - Kit 2 Un",
+    "base_price": 46,
+    "channels": {
+      "shopee": 104.88,
+      "mercadolivre": 35.1,
+      "site": 46
+    }
+  },
+  "MES-TEC-GUA-160": {
+    "sku": "MES-TEC-GUA-160",
+    "name": "Guardanapo de Tecido Xadrez Verde - Kit 2 Un",
+    "base_price": 39.8,
+    "channels": {
+      "shopee": 67.87,
+      "mercadolivre": 36.3,
+      "site": 39.8
+    }
+  },
+  "MES-NYL-JAM-161": {
+    "sku": "MES-NYL-JAM-161",
+    "name": "Lugar Americano Xadrez Azul - Kit 2 Un",
+    "base_price": 46,
+    "channels": {
+      "shopee": 62.5,
+      "mercadolivre": 35.1,
+      "site": 46
+    }
+  },
+  "MES-TEC-GUA-162": {
+    "sku": "MES-TEC-GUA-162",
+    "name": "Guardanapo de Tecido Xadrez Azul - Kit 2 Un",
+    "base_price": 39.8,
+    "channels": {
+      "shopee": 54.75,
+      "site": 39.8
+    }
+  },
+  "MES-NYL-JAM-163": {
+    "sku": "MES-NYL-JAM-163",
+    "name": "Lugar Americano Xadrez Laranja - Kit 2 Un",
+    "base_price": 46,
+    "channels": {
+      "shopee": 62.5,
+      "mercadolivre": 35.1,
+      "site": 46
+    }
+  },
+  "MES-TEC-GUA-164": {
+    "sku": "MES-TEC-GUA-164",
+    "name": "Guardanapo de Tecido Xadrez Laranja - Kit 2 Un",
+    "base_price": 39.8,
+    "channels": {
+      "shopee": 54.75,
+      "mercadolivre": 36.3,
+      "site": 39.8
+    }
+  },
+  "MES-NYL-JAM-165": {
+    "sku": "MES-NYL-JAM-165",
+    "name": "Lugar Americano Xadrez Bordô - Kit 2 Un",
+    "base_price": 46,
+    "channels": {
+      "shopee": 104.88,
+      "mercadolivre": 35.1,
+      "site": 46
+    }
+  },
+  "MES-TEC-GUA-166": {
+    "sku": "MES-TEC-GUA-166",
+    "name": "Guardanapo de Tecido Xadrez Bordô - Kit 2 Un",
+    "base_price": 39.8,
+    "channels": {
+      "shopee": 67.87,
+      "mercadolivre": 36.3,
+      "site": 39.8
+    }
+  },
+  "MES-KIT-MPT-167": {
+    "sku": "MES-KIT-MPT-167",
+    "name": "Kit Mesa Posta Itália 2 Lugares - Completo",
+    "channels": {
+      "shopee": 214.8,
+      "mercadolivre": 70.5
+    }
+  },
+  "MES-NYL-LAM-168": {
+    "sku": "MES-NYL-LAM-168",
+    "name": "Lugar Americano Itália Redondo Verde com Borda Xadrez - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 98.2,
+      "mercadolivre": 51,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-169": {
+    "sku": "MES-TEC-GUA-169",
+    "name": "Guardanapo de Tecido Itália Verde - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 74.8,
+      "mercadolivre": 33.9,
+      "site": 35.8
+    }
+  },
+  "MES-TEC-GUA-170": {
+    "sku": "MES-TEC-GUA-170",
+    "name": "Guardanapo de Tecido Feijoada - Kit 2 Un",
+    "base_price": 45.8,
+    "channels": {
+      "shopee": 62.25,
+      "mercadolivre": 32.7,
+      "site": 45.8
+    }
+  },
+  "MES-TEC-GUA-171": {
+    "sku": "MES-TEC-GUA-171",
+    "name": "Guardanapo de Tecido Hot Dog Bordado - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 74.2,
+      "mercadolivre": 32.7,
+      "site": 35.8
+    }
+  },
+  "MES-NYL-LAM-172": {
+    "sku": "MES-NYL-LAM-172",
+    "name": "Guardanapo de Tecido Churrasco - Kit 2 Un",
+    "base_price": 47.8,
+    "channels": {
+      "shopee": 64.75,
+      "mercadolivre": 40.1,
+      "site": 47.8
+    }
+  },
+  "MES-NYL-LAM-173": {
+    "sku": "MES-NYL-LAM-173",
+    "name": "Lugar Americano Feijoada - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 70.8,
+      "mercadolivre": 45,
+      "site": 52
+    }
+  },
+  "MES-NYL-LAM-174": {
+    "sku": "MES-NYL-LAM-174",
+    "name": "Lugar Americano Churrasco - Kit 2 Un",
+    "base_price": 79.9,
+    "channels": {
+      "shopee": 134.2,
+      "mercadolivre": 59.6,
+      "site": 79.9
+    }
+  },
+  "MES-NYL-LAM-175": {
+    "sku": "MES-NYL-LAM-175",
+    "name": "Lugar Americano Hot Dog Xadrez Vermelho - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 83.4,
+      "mercadolivre": 46.2,
+      "site": 52
+    }
+  },
+  "MES-KIT-MPT-176": {
+    "sku": "MES-KIT-MPT-176",
+    "name": "Kit Mesa Posta Limão Siciliano 2 Lugares - Completo",
+    "channels": {
+      "mercadolivre": 65.3
+    }
+  },
+  "MES-KIT-MPT-177": {
+    "sku": "MES-KIT-MPT-177",
+    "name": "Kit Mesa Posta Floral Marrom 2 Lugares - Completo",
+    "channels": {
+      "shopee": 140.7,
+      "mercadolivre": 57.6
+    }
+  },
+  "MES-KIT-MPT-178": {
+    "sku": "MES-KIT-MPT-178",
+    "name": "Kit Mesa Posta Floral Rosa 2 Lugares - Completo",
+    "channels": {
+      "shopee": 150.47,
+      "mercadolivre": 57.6
+    }
+  },
+  "MES-NYL-LAM-179": {
+    "sku": "MES-NYL-LAM-179",
+    "name": "Lugar Americano Limão Siciliano com Borda Amarela - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 71.6,
+      "mercadolivre": 30.3,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-180": {
+    "sku": "MES-TEC-GUA-180",
+    "name": "Guardanapo de Tecido Azul Marinho - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 27.8,
+      "site": 35.8
+    }
+  },
+  "MES-NYL-LAM-181": {
+    "sku": "MES-NYL-LAM-181",
+    "name": "Lugar Americano Floral Rosa com Acabamento Bordado - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 78.2,
+      "mercadolivre": 32.6,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-182": {
+    "sku": "MES-TEC-GUA-182",
+    "name": "Guardanapo de Tecido Branco Nobre - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 27.8,
+      "site": 35.8
+    }
+  },
+  "MES-NYL-LAM-183": {
+    "sku": "MES-NYL-LAM-183",
+    "name": "Lugar Americano Floral Marrom com Acabamento Ondulado - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 62.87,
+      "mercadolivre": 32.6,
+      "site": 52
+    }
+  },
+  "MES-TEC-GUA-184": {
+    "sku": "MES-TEC-GUA-184",
+    "name": "Guardanapo de Tecido Off White - Kit 2 Un",
+    "base_price": 35.8,
+    "channels": {
+      "shopee": 49.75,
+      "mercadolivre": 27.8,
+      "site": 35.8
+    }
+  },
+  "MES-PGU-TAS-185": {
+    "sku": "MES-PGU-TAS-185",
+    "name": "Porta Guardanapo Tassel Marrom - Kit 2 Un",
+    "base_price": 19.4,
+    "channels": {
+      "shopee": 29.25,
+      "mercadolivre": 24.2,
+      "site": 19.4
+    }
+  },
+  "MES-OBJ-POR-205": {
+    "sku": "MES-OBJ-POR-205",
+    "name": "Porta Guardanapo Maré Branco Wolff - Kit 2 Un",
+    "base_price": 26.95,
+    "channels": {
+      "site": 26.95
+    }
+  },
+  "MES-OBJ-POR-206": {
+    "sku": "MES-OBJ-POR-206",
+    "name": "Porta Guardanapo Circle Dourado Wolff - Kit 2 Un",
+    "base_price": 31.95,
+    "channels": {
+      "site": 31.95
+    }
+  },
+  "MES-OBJ-POR-207": {
+    "sku": "MES-OBJ-POR-207",
+    "name": "Porta Guardanapo de Juta Lyor - Kit 2 Un",
+    "base_price": 28.45,
+    "channels": {
+      "site": 28.45
+    }
+  },
+  "MES-OBJ-POR-211": {
+    "sku": "MES-OBJ-POR-211",
+    "name": "Porta Guardanapo Orelle Dourado Lyor - Kit 2 Un",
+    "base_price": 19.95,
+    "channels": {
+      "site": 19.95
+    }
+  },
+  "MES-COU-PGU-212": {
+    "sku": "MES-COU-PGU-212",
+    "name": "Porta Guardanapo Courino Marrom - Kit 2 Un",
+    "channels": {
+      "shopee": 42.25,
+      "mercadolivre": 40.2
+    }
+  },
+  "MES-BOR-PGU-214": {
+    "sku": "MES-BOR-PGU-214",
+    "name": "Porta Guardanapo Pizza Bordado - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "shopee": 41.8,
+      "mercadolivre": 25,
+      "site": 27.8
+    }
+  },
+  "MES-TEC-GTH-215": {
+    "sku": "MES-TEC-GTH-215",
+    "name": "Guardanapo de Tecido Hambúrguer - Kit 2 Un",
+    "base_price": 43.8,
+    "channels": {
+      "shopee": 59.75,
+      "mercadolivre": 33.8,
+      "site": 43.8
+    }
+  },
+  "MES-CER-PS1-219": {
+    "sku": "MES-CER-PS1-219",
+    "name": "Prato de Sobremesa 19cm com Frase \"Seu Amor Me Fez Crescer\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "KIT-COU-KMP-229": {
+    "sku": "KIT-COU-KMP-229",
+    "name": "Kit Mesa Posta Flor de Lóttus 2 Lugares - Completo",
+    "channels": {
+      "shopee": 159.77,
+      "mercadolivre": 67
+    }
+  },
+  "MES-COU-LAF-230": {
+    "sku": "MES-COU-LAF-230",
+    "name": "Lugar Americano Flor de Lóttus Rosa Bordado - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 62.87,
+      "mercadolivre": 31.4,
+      "site": 52
+    }
+  },
+  "KIT-TEC-KMP-231": {
+    "sku": "KIT-TEC-KMP-231",
+    "name": "Kit Mesa Posta Bridgerton Azul 2 Lugares - Completo",
+    "channels": {
+      "shopee": 204.6,
+      "mercadolivre": 70.6
+    }
+  },
+  "MES-TEC-LAB-232": {
+    "sku": "MES-TEC-LAB-232",
+    "name": "Lugar Americano Bridgerton Verde Floral com Borda Ondulada - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 89.8,
+      "mercadolivre": 35,
+      "site": 52
+    }
+  },
+  "MES-TEC-LAB-233": {
+    "sku": "MES-TEC-LAB-233",
+    "name": "Lugar Americano Bridgerton Azul Floral com Borda Ondulada - Kit 2 Un",
+    "base_price": 52,
+    "channels": {
+      "shopee": 89.8,
+      "mercadolivre": 31.4,
+      "site": 52
+    }
+  },
+  "KIT-TEC-KMP-234": {
+    "sku": "KIT-TEC-KMP-234",
+    "name": "Kit Mesa Posta Bridgerton Verde 2 Lugares - Completo",
+    "channels": {
+      "shopee": 196.6,
+      "mercadolivre": 88.4
+    }
+  },
+  "MES-FIB-PGO-235": {
+    "sku": "MES-FIB-PGO-235",
+    "name": "Porta Guardanapo Orquídea Azul com Fibra - Kit 2 Un",
+    "base_price": 30.6,
+    "channels": {
+      "shopee": 43.25,
+      "mercadolivre": 25.9,
+      "site": 30.6
+    }
+  },
+  "MES-TEC-LAH-236": {
+    "sku": "MES-TEC-LAH-236",
+    "name": "Lugar Americano Hambúrguer - Kit 2 Un",
+    "base_price": 79.9,
+    "channels": {
+      "shopee": 120,
+      "mercadolivre": 62.1,
+      "site": 79.9
+    }
+  },
+  "MES-TEC-LAV-245": {
+    "sku": "MES-TEC-LAV-245",
+    "name": "Lugar Americano Videira Off White Bordado Verde - Kit 2 Un",
+    "base_price": 69.8,
+    "channels": {
+      "shopee": 99.77,
+      "mercadolivre": 49.7,
+      "site": 69.8
+    }
+  },
+  "KIT-ABELINHA-2UN-N": {
+    "sku": "KIT-ABELINHA-2UN-N",
+    "name": "Kit Mesa Posta Abelinha 2 Lugares - Completo",
+    "channels": {
+      "shopee": 187,
+      "mercadolivre": 180.6
+    }
+  },
+  "KIT-OVINHO-2UN-N": {
+    "sku": "KIT-OVINHO-2UN-N",
+    "name": "Kit Mesa Posta Ovinho 2 Lugares - Completo",
+    "channels": {
+      "shopee": 55,
+      "mercadolivre": 61.1
+    }
+  },
+  "KIT-CEREJINHA-2UN-N": {
+    "sku": "KIT-CEREJINHA-2UN-N",
+    "name": "Kit Mesa Posta Cerejinha 2 Lugares - Completo",
+    "channels": {
+      "shopee": 197.4,
+      "mercadolivre": 60.5
+    }
+  },
+  "KIT-FOLHAS-2UN-N": {
+    "sku": "KIT-FOLHAS-2UN-N",
+    "name": "Kit Mesa Posta Folhas Verde 2 Lugares - Completo",
+    "channels": {
+      "shopee": 143.49,
+      "mercadolivre": 74.1
+    }
+  },
+  "KIT-MAGNOLIA-2UN-N": {
+    "sku": "KIT-MAGNOLIA-2UN-N",
+    "name": "Kit Mesa Posta Magnólia 2 Lugares - Completo",
+    "channels": {
+      "shopee": 171.8,
+      "mercadolivre": 67.7
+    }
+  },
+  "KIT-TEC-GRA-120": {
+    "sku": "KIT-TEC-GRA-120",
+    "name": "Kit Mesa Posta Costela de Adão - Com Lugar Americano + Guardanapo + Porta-Guardanapo",
+    "channels": {
+      "shopee": 157.67
+    }
+  },
+  "KIT-FEIJOADA-2UN-N": {
+    "sku": "KIT-FEIJOADA-2UN-N",
+    "name": "Kit Mesa Posta Feijoada 2 Lugares - Completo",
+    "channels": {
+      "shopee": 180,
+      "mercadolivre": 172.1
+    }
+  },
+  "KIT-HAMBURGUER-2UN-N": {
+    "sku": "KIT-HAMBURGUER-2UN-N",
+    "name": "Kit Mesa Posta Hambúrguer 2 Lugares - Completo",
+    "channels": {
+      "shopee": 220.4,
+      "mercadolivre": 194.4
+    }
+  },
+  "KIT-CHURRASCO-2UN-N": {
+    "sku": "KIT-CHURRASCO-2UN-N",
+    "name": "Kit Mesa Posta Churrasco 2 Lugares - Completo",
+    "channels": {
+      "shopee": 244.6,
+      "mercadolivre": 198.4
+    }
+  },
+  "KIT-OLIVEIRA-2UN-N": {
+    "sku": "KIT-OLIVEIRA-2UN-N",
+    "name": "Kit Mesa Posta Oliveira 2 Lugares - Completo",
+    "channels": {
+      "shopee": 157.67,
+      "mercadolivre": 186.9
+    }
+  },
+  "MES-NYL-LAM-273": {
+    "sku": "MES-NYL-LAM-273",
+    "name": "Lugar Americano Cerejinha Bordado - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-NYL-LAM-275": {
+    "sku": "MES-NYL-LAM-275",
+    "name": "Lugar Americano Ovinho Bordado - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-ART-PGU-277": {
+    "sku": "MES-ART-PGU-277",
+    "name": "Porta Guardanapo Ovinho Artesanal - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-NYL-LAM-279": {
+    "sku": "MES-NYL-LAM-279",
+    "name": "Lugar Americano Abelinha Bordado - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-ART-PGU-281": {
+    "sku": "MES-ART-PGU-281",
+    "name": "Porta Guardanapo Flor Amarela Abelinha - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-GOR-LAM-283": {
+    "sku": "MES-GOR-LAM-283",
+    "name": "Lugar Americano Folhas Verde Bordado - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-BOT-PGU-285": {
+    "sku": "MES-BOT-PGU-285",
+    "name": "Porta Guardanapo Botânico Folhas Verde - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-JAC-LAM-287": {
+    "sku": "MES-JAC-LAM-287",
+    "name": "Lugar Americano Magnólia Bordado - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-ART-PGU-289": {
+    "sku": "MES-ART-PGU-289",
+    "name": "Porta Guardanapo Flor Magnólia Nobre - Kit 2 Un",
+    "channels": {}
+  },
+  "MES-TEC-JAM-290": {
+    "sku": "MES-TEC-JAM-290",
+    "name": "Lugar Americano Natal Redondo Vermelho Borda Pregueada Xadrez - Kit 2 Un",
+    "base_price": 71.8,
+    "channels": {
+      "site": 71.8
+    }
+  },
+  "MES-TEC-JAM-291": {
+    "sku": "MES-TEC-JAM-291",
+    "name": "Lugar Americano Natal Redondo Xadrez Vermelho Borda Ondulada - Kit 2 Un",
+    "base_price": 67.8,
+    "channels": {
+      "site": 67.8
+    }
+  },
+  "MES-TEC-JAM-292": {
+    "sku": "MES-TEC-JAM-292",
+    "name": "Lugar Americano Natal Retangular Xadrez Verde Borda Ondulada - Kit 2 Un",
+    "base_price": 65.8,
+    "channels": {
+      "site": 65.8
+    }
+  },
+  "MES-TEC-GUA-293": {
+    "sku": "MES-TEC-GUA-293",
+    "name": "Guardanapo de Tecido Natal Verde Pinheiro Liso 44x44cm - Kit 2 Un",
+    "base_price": 32,
+    "channels": {
+      "site": 32
+    }
+  },
+  "MES-TEC-GUA-294": {
+    "sku": "MES-TEC-GUA-294",
+    "name": "Guardanapo de Tecido Natal Vermelho Clássico Liso 44x44cm - Kit 2 Un",
+    "base_price": 32,
+    "channels": {
+      "site": 32
+    }
+  },
+  "MES-BOR-PGU-295": {
+    "sku": "MES-BOR-PGU-295",
+    "name": "Porta-Guardanapo Natal Quebra-Nozes Bordado - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "site": 27.8
+    }
+  },
+  "MES-BOR-PGU-296": {
+    "sku": "MES-BOR-PGU-296",
+    "name": "Porta-Guardanapo Natal Gengibre Marrom Bordado - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "site": 27.8
+    }
+  },
+  "MES-BOR-PGU-297": {
+    "sku": "MES-BOR-PGU-297",
+    "name": "Porta-Guardanapo Natal Gengibre Branco Bordado - Kit 2 Un",
+    "base_price": 27.8,
+    "channels": {
+      "site": 27.8
+    }
+  },
+  "MES-TEC-KIT-298": {
+    "sku": "MES-TEC-KIT-298",
+    "name": "Kit Mesa Posta Natal Vermelho Borda Pregueada e Gengibre Branco 2 Lugares - Completo (6 Peças)",
+    "base_price": 131.6,
+    "channels": {
+      "site": 131.6
+    }
+  },
+  "MES-TEC-KIT-299": {
+    "sku": "MES-TEC-KIT-299",
+    "name": "Kit Mesa Posta Natal Redondo Xadrez Vermelho e Gengibre Marrom 2 Lugares - Completo (6 Peças)",
+    "base_price": 127.6,
+    "channels": {
+      "site": 127.6
+    }
+  },
+  "MES-TEC-KIT-300": {
+    "sku": "MES-TEC-KIT-300",
+    "name": "Kit Mesa Posta Natal Retangular Xadrez Verde e Quebra-Nozes 2 Lugares - Completo (6 Peças)",
+    "base_price": 125.6,
+    "channels": {
+      "site": 125.6
+    }
+  },
+  "MES-CER-PS2-01": {
+    "sku": "MES-CER-PS2-01",
+    "name": "Prato de Sobremesa 19cm com Frase \"O Amor Floresce Onde Existe Presença\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-02": {
+    "sku": "MES-CER-PS2-02",
+    "name": "Prato de Sobremesa 19cm com Frase \"Mesa Posta Coração Aberto\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-03": {
+    "sku": "MES-CER-PS2-03",
+    "name": "Prato de Sobremesa 19cm com Frase \"A Provisão de Deus Renova Cada Manhã\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-04": {
+    "sku": "MES-CER-PS2-04",
+    "name": "Prato de Sobremesa 19cm com Frase \"A Gratidão Transforma o Comum em Extraordinário\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-05": {
+    "sku": "MES-CER-PS2-05",
+    "name": "Prato de Sobremesa 19cm com Frase \"Que a Gratidão Seja Nosso Primeiro Alimento\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-06": {
+    "sku": "MES-CER-PS2-06",
+    "name": "Prato de Sobremesa 19cm com Frase \"O Amor Nos Fez Família\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-07": {
+    "sku": "MES-CER-PS2-07",
+    "name": "Prato de Sobremesa 19cm com Frase \"A Mesa Reúne Pessoas o Amor Cria Família\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-08": {
+    "sku": "MES-CER-PS2-08",
+    "name": "Prato de Sobremesa 19cm com Frase \"Onde Há Amor Deus Permanece\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-09": {
+    "sku": "MES-CER-PS2-09",
+    "name": "Prato de Sobremesa 19cm com Frase \"Esta Mesa Serve Amor\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-CER-PS2-10": {
+    "sku": "MES-CER-PS2-10",
+    "name": "Prato de Sobremesa 19cm com Frase \"Que o Amor Seja Servido Todos os Dias\"",
+    "base_price": 39.9,
+    "channels": {
+      "site": 39.9
+    }
+  },
+  "MES-TEC-JAM-301": {
+    "sku": "MES-TEC-JAM-301",
+    "name": "Lugar Americano Natalino Bordado Ramos e Estrelas Vinho Borda Ondulada - Kit 2 Un",
+    "base_price": 47.8,
+    "channels": {
+      "site": 47.8
+    }
+  },
+  "MES-TEC-JAM-303": {
+    "sku": "MES-TEC-JAM-303",
+    "name": "Lugar Americano Natalino Bordado Ramos e Estrelas Verde Borda Ondulada - Kit 2 Un",
+    "base_price": 47.8,
+    "channels": {
+      "site": 47.8
+    }
+  },
+  "MES-TEC-JAM-302": {
+    "sku": "MES-TEC-JAM-302",
+    "name": "Lugar Americano Natalino Bordado Ramos e Estrelas Vermelho Borda Ondulada - Kit 2 Un",
+    "base_price": 47.8,
+    "channels": {
+      "site": 47.8
+    }
+  }
+}
