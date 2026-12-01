@@ -462,6 +462,9 @@ export function AdminClient() {
           Mesa<span>&amp;</span>Graça
         </Link>
         <div>
+          <Link href="/admin/dashboard" style={{ fontWeight: 600, color: "#78350f" }}>
+            📊 Vendas &amp; Lucro
+          </Link>
           <Link href="/catalogo">Visualizar catálogo ↗</Link>
           <Link href="/catalogo/imprimir">Exportar PDF 🖨️</Link>
           <button type="button" onClick={() => start()}>+ Novo produto</button>

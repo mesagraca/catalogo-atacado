@@ -2301,9 +2301,6 @@ export function DashboardClient() {
           >
             <ShieldCheckIcon className="w-4 h-4 flex-shrink-0 text-emerald-700" />
             <span>Saúde dos Marketplaces</span>
-            <span className="text-[11px] sm:text-xs bg-amber-100 text-amber-900 border border-amber-300 px-1.5 sm:px-2 py-0.5 rounded-full font-bold">
-              Diagnóstico
-            </span>
           </button>
           <button
             onClick={() => setActiveTab("precificacao")}
@@ -2315,9 +2312,6 @@ export function DashboardClient() {
           >
             <TagIcon className="w-4 h-4 flex-shrink-0 text-amber-700" />
             <span>Precificação</span>
-            <span className="text-[11px] sm:text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 sm:px-2 py-0.5 rounded-full font-bold">
-              Simulador
-            </span>
           </button>
         </nav>
 
