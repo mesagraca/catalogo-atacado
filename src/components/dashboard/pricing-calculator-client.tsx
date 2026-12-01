@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { SHEET_COSTS_CATALOG } from "@/lib/sheet-costs";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SHEET_COSTS_CATALOG, resolveExactProductCostDetails } from "@/lib/sheet-costs";
 import {
   DEFAULT_PRICING_TAX_CONFIG,
   runOmnichannelSimulation,
@@ -13,6 +13,7 @@ import {
   type PricingTaxConfig,
   type RoundingMode,
 } from "@/lib/pricing-simulator";
+import type { Product } from "@/types/catalog";
 import type { ProductProfitSummary } from "@/types/dashboard";
 
 const money = (v?: number | null) =>
@@ -26,7 +27,31 @@ const money = (v?: number | null) =>
 const pct = (v?: number | null) =>
   v == null ? "0,0%" : `${v.toFixed(1).replace(".", ",")}%`;
 
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 type SimulatorMode = "discover" | "reverse";
+type PickerTab = "catalog" | "factory";
+
+interface VisualCatalogItem {
+  id: string;
+  name: string;
+  sku: string;
+  collection: string;
+  imageUrl: string | null;
+  unitCost: number;
+  sitePrice?: number;
+  channelAvgPrice?: number;
+  channelName?: string;
+  unitsSold: number;
+}
 
 interface PricingCalculatorClientProps {
   /** Lista consolidada de produtos já carregados pelo dashboard para importação rápida */
@@ -60,6 +85,45 @@ function getChannelIconSrc(channel: PricingChannelKey): string {
   if (channel === "mercadolivre") return "/icons/mercadolivre.png";
   if (channel === "tiktok") return "/icons/tiktok.ico";
   return "/icons/tray.png";
+}
+
+/**
+ * Miniatura de produto com fallback limpo quando a imagem não estiver disponível.
+ */
+function ProductThumb({
+  src,
+  alt,
+  sizeClass = "w-10 h-10",
+}: {
+  src: string | null;
+  alt: string;
+  sizeClass?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div
+        className={`${sizeClass} rounded-lg border border-stone-200 bg-stone-100 flex items-center justify-center text-stone-400 text-sm flex-shrink-0`}
+      >
+        🧵
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`${sizeClass} rounded-lg border border-stone-200 bg-stone-50 object-cover flex-shrink-0`}
+    />
+  );
 }
 
 /**
@@ -118,19 +182,18 @@ function CompositionBar({ result }: { result: ChannelSimulationResult }) {
 }
 
 /**
- * Calculadora Visual Simplificada de Precificação (Aba Precificação do Dashboard).
+ * Calculadora Visual Simplificada de Precificação com Seletor de Produtos por Foto.
  *
  * @description
  * Projetada em fluxo direto e limpo para planejamento rápido de preços:
- * 1. Informe o custo (ou puxe pronto da Fábrica/Catálogo) e escolha quanto quer lucrar.
- * 2. Veja na hora o preço pronto da Loja Virtual e o Preço Único para Marketplaces
+ * 1. Escolha um produto pela foto (Catálogo completo + 27 Coleções da Fábrica) ou digite um custo livre.
+ * 2. Escolha quanto quer lucrar (%) ou (R$) — ou teste um preço que você já tem em mente.
+ * 3. Veja na hora o preço pronto da Loja Virtual e o Preço Único para Marketplaces
  *    com barras visuais de composição e alerta automático da faixa de R$ 79 do ML.
- * 3. Opções avançadas (cupom, Ads, frete, insumos de confecção e edição de taxas)
- *    ficam recolhidas em uma gaveta discreta para manter a tela limpa.
  *
- * @param {PricingCalculatorClientProps} props - Produtos do catálogo carregados no painel
- * @returns {JSX.Element} Interface simplificada de precificação
- * @since v3.6.0
+ * @param {PricingCalculatorClientProps} props - Produtos vendidos carregados no dashboard
+ * @returns {JSX.Element} Interface simplificada de precificação com seletor visual de fotos
+ * @since v3.7.0
  * @category Dashboard
  */
 export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorClientProps) {
@@ -138,9 +201,17 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
 
   // Entrada essencial
   const [itemLabel, setItemLabel] = useState<string>("Lugar Americano Natal 5 (Kit 2 un)");
+  const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
   const [unitCost, setUnitCost] = useState<number>(15.2);
   const [kitQty, setKitQty] = useState<number>(2);
   const [extraPackagingCost, setExtraPackagingCost] = useState<number>(0);
+
+  // Seletor visual com fotos (Combobox)
+  const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [pickerTab, setPickerTab] = useState<PickerTab>("catalog");
+  const [pickerSearch, setPickerSearch] = useState<string>("");
+  const [adminCatalogProducts, setAdminCatalogProducts] = useState<Product[]>([]);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   // Meta principal (simples e unificada)
   const [goalMode, setGoalMode] = useState<PricingGoalMode>("margin");
@@ -177,25 +248,165 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   } | null>(null);
   const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
 
-  // Lista pronta para o dropdown único (Coleções da Fábrica + Produtos do Catálogo)
-  const collectionKeys = useMemo(() => Object.keys(SHEET_COSTS_CATALOG).sort(), []);
-  const uniqueCatalogItems = useMemo(() => {
-    const map = new Map<string, ProductProfitSummary>();
+  // Carrega o catálogo completo do admin (/api/admin/produtos) para exibir fotos de todos os produtos
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/produtos")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { products?: Product[] } | null) => {
+        if (active && Array.isArray(json?.products)) {
+          setAdminCatalogProducts(json.products);
+        }
+      })
+      .catch(() => {
+        // Fallback gracioso: usa apenas os produtos já carregados pelo dashboard
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fecha o seletor visual ao clicar fora ou pressionar ESC
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPickerOpen(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pickerOpen]);
+
+  // Consolida todos os produtos (catálogo admin + histórico vendido) com foto real e custo
+  const visualCatalogItems = useMemo<VisualCatalogItem[]>(() => {
+    const map = new Map<string, VisualCatalogItem>();
+
+    // 1. Produtos do catálogo Supabase (/api/admin/produtos) — fotos em alta qualidade
+    for (const p of adminCatalogProducts) {
+      const cleanName = (p.name || "").replace(/<br\s*\/?>/gi, " - ").trim();
+      const key = (p.sku || p.id || cleanName).toUpperCase();
+      const img = p.image_url || p.editorial_image_url || p.gallery_urls?.[0] || null;
+      const costInfo = resolveExactProductCostDetails(
+        cleanName,
+        p.sku || "",
+        0,
+        Number(p.retail_price || 0),
+      );
+      map.set(key, {
+        id: p.id,
+        name: cleanName,
+        sku: p.sku || "",
+        collection: p.collection || p.category || "",
+        imageUrl: img,
+        unitCost: Number((costInfo.cost || 0).toFixed(2)),
+        sitePrice: p.retail_price != null ? Number(p.retail_price) : undefined,
+        unitsSold: 0,
+      });
+    }
+
+    // 2. Enriquece e adiciona produtos do histórico vendido do dashboard
     for (const p of catalogProducts) {
+      const cleanName = (p.name || "").replace(/<br\s*\/?>/gi, " - ").trim();
       const key = (p.sku || String(p.product_id)).toUpperCase();
+      const soldUnitCost =
+        p.units_sold > 0 && p.total_cost > 0
+          ? Number((p.total_cost / p.units_sold).toFixed(2))
+          : 0;
       const existing = map.get(key);
-      if (!existing || p.units_sold > existing.units_sold) {
-        map.set(key, p);
+
+      if (existing) {
+        existing.unitsSold += p.units_sold;
+        if (!existing.imageUrl && p.image_url) existing.imageUrl = p.image_url;
+        if (soldUnitCost > 0) existing.unitCost = soldUnitCost;
+        if (p.base_price && !existing.sitePrice) existing.sitePrice = p.base_price;
+        if (p.unit_avg_price) {
+          existing.channelAvgPrice = p.unit_avg_price;
+          existing.channelName = p.main_channel;
+        }
+      } else {
+        map.set(key, {
+          id: String(p.product_id),
+          name: cleanName,
+          sku: p.sku || "",
+          collection: p.main_channel || "",
+          imageUrl: p.image_url || null,
+          unitCost: soldUnitCost,
+          sitePrice: p.base_price,
+          channelAvgPrice: p.unit_avg_price,
+          channelName: p.main_channel,
+          unitsSold: p.units_sold,
+        });
       }
     }
-    return Array.from(map.values())
-      .filter((p) => p.units_sold > 0 && p.total_cost > 0)
-      .sort((a, b) => b.units_sold - a.units_sold)
-      .slice(0, 60);
-  }, [catalogProducts]);
+
+    return Array.from(map.values()).sort((a, b) => {
+      const aHasPhoto = a.imageUrl ? 1 : 0;
+      const bHasPhoto = b.imageUrl ? 1 : 0;
+      if (bHasPhoto !== aHasPhoto) return bHasPhoto - aHasPhoto;
+      if (b.unitsSold !== a.unitsSold) return b.unitsSold - a.unitsSold;
+      return a.name.localeCompare(b.name);
+    });
+  }, [adminCatalogProducts, catalogProducts]);
+
+  // Associa automaticamente fotos reais às 27 coleções da fábrica
+  const collectionKeys = useMemo(() => Object.keys(SHEET_COSTS_CATALOG).sort(), []);
+  const factoryCollectionPhotos = useMemo(() => {
+    const photos: Record<string, string | null> = {};
+    const itemsWithPhoto = visualCatalogItems.filter((i) => Boolean(i.imageUrl));
+
+    for (const key of collectionKeys) {
+      const normKey = normalizeText(SHEET_COSTS_CATALOG[key].title);
+      const tokens = normKey.split(" ").filter((t) => t.length >= 3 || /^\d+$/.test(t));
+
+      const bestMatch =
+        itemsWithPhoto.find((item) => {
+          const hay = normalizeText(`${item.name} ${item.collection}`);
+          return hay.includes(normKey);
+        }) ||
+        itemsWithPhoto.find((item) => {
+          const hay = normalizeText(`${item.name} ${item.collection}`);
+          return tokens.length > 0 && tokens.every((tok) => hay.includes(tok));
+        }) ||
+        itemsWithPhoto.find((item) => {
+          const hay = normalizeText(`${item.name} ${item.collection}`);
+          return tokens.some((tok) => tok.length >= 4 && hay.includes(tok));
+        });
+
+      photos[key] = bestMatch?.imageUrl || null;
+    }
+    return photos;
+  }, [collectionKeys, visualCatalogItems]);
+
+  // Define foto inicial assim que o catálogo carregar
+  useEffect(() => {
+    if (!selectedImageUrl && factoryCollectionPhotos["NATAL 5"]) {
+      setSelectedImageUrl(factoryCollectionPhotos["NATAL 5"]);
+    }
+  }, [factoryCollectionPhotos, selectedImageUrl]);
+
+  const filteredCatalogList = useMemo(() => {
+    const q = normalizeText(pickerSearch);
+    if (!q) return visualCatalogItems.slice(0, 40);
+    return visualCatalogItems
+      .filter((item) => normalizeText(`${item.name} ${item.sku} ${item.collection}`).includes(q))
+      .slice(0, 40);
+  }, [visualCatalogItems, pickerSearch]);
+
+  const filteredFactoryKeys = useMemo(() => {
+    const q = normalizeText(pickerSearch);
+    if (!q) return collectionKeys;
+    return collectionKeys.filter((k) => normalizeText(SHEET_COSTS_CATALOG[k].title).includes(q));
+  }, [collectionKeys, pickerSearch]);
 
   const totalCost = Number((Math.max(0, unitCost) * Math.max(1, kitQty)).toFixed(2));
-  // No Site, meta naturalmente 10 p.p. acima dos marketplaces (ou no mínimo 35%) quando usando slider único
   const targetSiteMarginPercent = Math.min(65, Math.max(targetMargin + 10, 35));
 
   const simulationInput: PricingSimulationInput = useMemo(
@@ -261,51 +472,46 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     ).toFixed(2),
   );
 
-  const handleQuickSelect = (value: string) => {
-    if (!value) return;
-    if (value.startsWith("factory:")) {
-      const [, colKey, piece] = value.split(":");
-      const col = SHEET_COSTS_CATALOG[colKey];
-      if (!col) return;
-      setCurrentRefPrice(null);
-      if (piece === "la") {
-        setItemLabel(`Lugar Americano ${col.title}`);
-        setUnitCost(col.lugar_americano.unit);
-        setKitQty(2);
-      } else if (piece === "gn") {
-        setItemLabel(`Guardanapo ${col.title}`);
-        setUnitCost(col.guardanapo.unit);
-        setKitQty(2);
-      } else if (piece === "pg") {
-        setItemLabel(`Porta Guardanapo ${col.title}`);
-        setUnitCost(col.porta_guardanapo.unit);
-        setKitQty(2);
-      } else {
-        setItemLabel(`Kit Completo 6 Peças — ${col.title}`);
-        setUnitCost(col.kit_completo_6pecas);
-        setKitQty(1);
-      }
-      return;
+  const selectCatalogItem = (item: VisualCatalogItem) => {
+    setItemLabel(item.name);
+    setSelectedImageUrl(item.imageUrl);
+    setUnitCost(item.unitCost);
+    setKitQty(1);
+    setCurrentRefPrice({
+      site: item.sitePrice,
+      avg: item.channelAvgPrice,
+      channel: item.channelName,
+    });
+    if (item.sitePrice && item.sitePrice > 0) setTestSitePrice(Number(item.sitePrice.toFixed(2)));
+    if (item.channelAvgPrice && item.channelAvgPrice > 0) {
+      setTestMarketplacePrice(Number(item.channelAvgPrice.toFixed(2)));
     }
+    setPickerOpen(false);
+  };
 
-    if (value.startsWith("catalog:")) {
-      const sku = value.slice("catalog:".length);
-      const found = uniqueCatalogItems.find((p) => (p.sku || String(p.product_id)) === sku);
-      if (!found) return;
-      const inferredUnit = Number((found.total_cost / found.units_sold).toFixed(2));
-      setItemLabel(found.name.replace(/<br\s*\/?>/gi, " - "));
-      setUnitCost(inferredUnit);
+  const selectFactoryItem = (colKey: string, piece: "la" | "gn" | "pg" | "kit6") => {
+    const col = SHEET_COSTS_CATALOG[colKey];
+    if (!col) return;
+    setSelectedImageUrl(factoryCollectionPhotos[colKey] || null);
+    setCurrentRefPrice(null);
+    if (piece === "la") {
+      setItemLabel(`Lugar Americano ${col.title}`);
+      setUnitCost(col.lugar_americano.unit);
+      setKitQty(2);
+    } else if (piece === "gn") {
+      setItemLabel(`Guardanapo ${col.title}`);
+      setUnitCost(col.guardanapo.unit);
+      setKitQty(2);
+    } else if (piece === "pg") {
+      setItemLabel(`Porta Guardanapo ${col.title}`);
+      setUnitCost(col.porta_guardanapo.unit);
+      setKitQty(2);
+    } else {
+      setItemLabel(`Kit Completo 6 Peças — ${col.title}`);
+      setUnitCost(col.kit_completo_6pecas);
       setKitQty(1);
-      setCurrentRefPrice({
-        site: found.base_price,
-        avg: found.unit_avg_price,
-        channel: found.main_channel,
-      });
-      if (found.base_price && found.base_price > 0) setTestSitePrice(Number(found.base_price.toFixed(2)));
-      if (found.channel_listing_price && found.channel_listing_price > 0) {
-        setTestMarketplacePrice(Number(found.channel_listing_price.toFixed(2)));
-      }
     }
+    setPickerOpen(false);
   };
 
   const handleCopyPrices = () => {
@@ -336,7 +542,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
-      {/* BLOCO 1: ENTRADA SIMPLIFICADA */}
+      {/* BLOCO 1: ENTRADA SIMPLIFICADA COM SELETOR VISUAL POR FOTO */}
       <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-5 sm:p-6 space-y-5">
         {/* Topo enxuto */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100">
@@ -345,7 +551,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
               Calculadora de Preços
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              Informe o custo do produto e escolha a margem — o painel calcula o preço seguro para cada canal.
+              Escolha o produto pela foto ou informe o custo — o painel calcula o preço seguro para cada canal.
             </p>
           </div>
 
@@ -379,51 +585,187 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
           </div>
         </div>
 
-        {/* Linha 1: Seletor opcional de produto pronto + Custo + Kit */}
+        {/* Linha 1: Seletor Visual com Foto + Custo + Kit */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          {/* Puxar produto pronto */}
-          <label className="md:col-span-5 block">
+          {/* Seletor Visual com Miniatura (Foto) */}
+          <div className="md:col-span-5 relative" ref={pickerRef}>
             <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1.5">
-              Produto (opcional — puxa custo pronto)
+              Produto (clique para escolher pela foto)
             </span>
-            <select
-              defaultValue=""
-              onChange={(e) => handleQuickSelect(e.target.value)}
-              className="w-full text-xs font-semibold bg-stone-50 hover:bg-white border border-stone-300 rounded-xl px-3 py-2.5 text-stone-800 focus:outline-none focus:ring-1 focus:ring-amber-950 cursor-pointer"
+            <button
+              type="button"
+              onClick={() => setPickerOpen((prev) => !prev)}
+              className={`w-full flex items-center justify-between gap-3 bg-stone-50 hover:bg-white border rounded-xl px-2.5 py-1.5 text-left transition cursor-pointer min-h-[48px] ${
+                pickerOpen
+                  ? "border-amber-950 ring-2 ring-amber-950/15 bg-white"
+                  : "border-stone-300"
+              }`}
             >
-              <option value="">{itemLabel} (escolher outro...)</option>
-              <optgroup label="🧵 Coleções da Fábrica (Planilha Oficial)">
-                {collectionKeys.map((key) => (
-                  <option key={`${key}-la`} value={`factory:${key}:la`}>
-                    {SHEET_COSTS_CATALOG[key].title} — Lugar Americano ({money(SHEET_COSTS_CATALOG[key].lugar_americano.unit)}/un)
-                  </option>
-                ))}
-                {collectionKeys.map((key) => (
-                  <option key={`${key}-gn`} value={`factory:${key}:gn`}>
-                    {SHEET_COSTS_CATALOG[key].title} — Guardanapo ({money(SHEET_COSTS_CATALOG[key].guardanapo.unit)}/un)
-                  </option>
-                ))}
-                {collectionKeys.map((key) => (
-                  <option key={`${key}-kit6`} value={`factory:${key}:kit6`}>
-                    {SHEET_COSTS_CATALOG[key].title} — Kit 6 Peças ({money(SHEET_COSTS_CATALOG[key].kit_completo_6pecas)})
-                  </option>
-                ))}
-              </optgroup>
-              {uniqueCatalogItems.length > 0 && (
-                <optgroup label="📦 Produtos do Catálogo">
-                  {uniqueCatalogItems.map((p) => {
-                    const sku = p.sku || String(p.product_id);
-                    const c = p.total_cost / p.units_sold;
-                    return (
-                      <option key={sku} value={`catalog:${sku}`}>
-                        {p.name.replace(/<br\s*\/?>/gi, " - ").slice(0, 48)} ({money(c)})
-                      </option>
-                    );
-                  })}
-                </optgroup>
-              )}
-            </select>
-          </label>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ProductThumb src={selectedImageUrl} alt={itemLabel} sizeClass="w-9 h-9" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-stone-900 truncate">{itemLabel}</div>
+                  <div className="text-[10px] text-stone-500 font-medium">
+                    Custo base {money(unitCost)}/un · clique para trocar
+                  </div>
+                </div>
+              </div>
+              <span className="text-[10px] text-stone-400 flex-shrink-0 pr-1">
+                {pickerOpen ? "▲" : "▼"}
+              </span>
+            </button>
+
+            {/* Painel Dropdown Visual com Fotos */}
+            {pickerOpen && (
+              <div className="absolute left-0 top-full mt-2 w-full sm:w-[440px] bg-white rounded-2xl shadow-2xl border border-stone-200 z-50 overflow-hidden">
+                {/* Busca + Abas */}
+                <div className="p-3 bg-stone-50 border-b border-stone-200 space-y-2.5">
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="🔍 Buscar produto, coleção ou SKU..."
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    className="w-full text-xs bg-white border border-stone-300 rounded-xl px-3 py-2 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-950"
+                  />
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="inline-flex bg-stone-200/70 p-0.5 rounded-lg text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setPickerTab("catalog")}
+                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                          pickerTab === "catalog"
+                            ? "bg-white text-stone-900 shadow-2xs"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        📦 Catálogo ({visualCatalogItems.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPickerTab("factory")}
+                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                          pickerTab === "factory"
+                            ? "bg-white text-stone-900 shadow-2xs"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        🧵 Fábrica (27)
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setItemLabel("Produto Novo");
+                        setSelectedImageUrl(null);
+                        setCurrentRefPrice(null);
+                        setUnitCost(15);
+                        setKitQty(1);
+                        setPickerOpen(false);
+                      }}
+                      className="text-[11px] font-semibold text-amber-900 hover:underline cursor-pointer"
+                    >
+                      + Produto novo
+                    </button>
+                  </div>
+                </div>
+
+                {/* Lista com Fotos */}
+                <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
+                  {pickerTab === "catalog" ? (
+                    filteredCatalogList.length > 0 ? (
+                      filteredCatalogList.map((item) => (
+                        <button
+                          key={`${item.sku}-${item.id}`}
+                          type="button"
+                          onClick={() => selectCatalogItem(item)}
+                          className="w-full px-3 py-2.5 hover:bg-amber-50/70 transition flex items-center justify-between gap-3 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <ProductThumb src={item.imageUrl} alt={item.name} sizeClass="w-12 h-12" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-stone-900 line-clamp-2 leading-snug">
+                                {item.name}
+                              </div>
+                              <div className="text-[10px] text-stone-500 mt-0.5 flex items-center gap-2 flex-wrap">
+                                {item.sku && <span className="font-mono">{item.sku}</span>}
+                                {item.sitePrice ? (
+                                  <span className="text-sky-700 font-semibold">
+                                    Site: {money(item.sitePrice)}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right flex-shrink-0">
+                            <div className="text-xs font-extrabold text-stone-900 font-mono">
+                              {item.unitCost > 0 ? money(item.unitCost) : "Informar"}
+                            </div>
+                            <div className="text-[10px] text-stone-400">custo</div>
+                          </div>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="text-xs text-stone-400 text-center py-8">
+                        Nenhum produto encontrado para &ldquo;{pickerSearch}&rdquo;.
+                      </p>
+                    )
+                  ) : filteredFactoryKeys.length > 0 ? (
+                    filteredFactoryKeys.map((key) => {
+                      const col = SHEET_COSTS_CATALOG[key];
+                      const colPhoto = factoryCollectionPhotos[key] || null;
+                      return (
+                        <div key={key} className="px-3 py-2.5 hover:bg-stone-50 transition space-y-2">
+                          <div className="flex items-center gap-3">
+                            <ProductThumb src={colPhoto} alt={col.title} sizeClass="w-11 h-11" />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-extrabold text-stone-900 truncate">
+                                {col.title}
+                              </div>
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => selectFactoryItem(key, "la")}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-200 text-amber-950 border border-amber-200 cursor-pointer"
+                                >
+                                  LA {money(col.lugar_americano.unit)}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => selectFactoryItem(key, "gn")}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 cursor-pointer"
+                                >
+                                  Guard. {money(col.guardanapo.unit)}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => selectFactoryItem(key, "pg")}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 cursor-pointer"
+                                >
+                                  P.G. {money(col.porta_guardanapo.unit)}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => selectFactoryItem(key, "kit6")}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-200 text-emerald-900 border border-emerald-200 cursor-pointer"
+                                >
+                                  Kit 6pç {money(col.kit_completo_6pecas)}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <p className="text-xs text-stone-400 text-center py-8">
+                      Nenhuma coleção encontrada.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Custo Unitário */}
           <label className="md:col-span-3 block">
@@ -439,7 +781,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                 setUnitCost(Math.max(0, Number(e.target.value)));
                 setCurrentRefPrice(null);
               }}
-              className="w-full text-base font-extrabold font-mono bg-amber-50/60 border border-amber-300 rounded-xl px-3.5 py-2 text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-950/20"
+              className="w-full text-base font-extrabold font-mono bg-amber-50/60 border border-amber-300 rounded-xl px-3.5 py-2.5 text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-950/20 min-h-[48px]"
             />
           </label>
 
@@ -459,7 +801,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   key={q}
                   type="button"
                   onClick={() => setKitQty(q)}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`py-2.5 min-h-[48px] rounded-xl text-xs font-bold border transition cursor-pointer ${
                     kitQty === q
                       ? "bg-stone-900 text-white border-stone-900 shadow-2xs"
                       : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
@@ -579,7 +921,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
         </div>
       </section>
 
-      {/* ALERTA AUTOMÁTICO DA ARMADILHA DOS R$ 79 NO MERCADO LIVRE (SÓ APARECE QUANDO RELEVANTE) */}
+      {/* ALERTA AUTOMÁTICO DA ARMADILHA DOS R$ 79 NO MERCADO LIVRE */}
       {mlAlert && (
         <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-amber-950 leading-relaxed">
@@ -782,7 +1124,6 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
         {/* GAVETA RECOLHIDA DE OPÇÕES AVANÇADAS */}
         {showAdvanced && (
           <div className="pt-4 border-t border-stone-200 space-y-5">
-            {/* Simulações de Cupom, Ads, Frete Site, Embalagem Extra e Arredondamento */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
               <label className="block">
                 <span className="text-[10px] font-bold uppercase text-stone-500">Cupom Loja (%)</span>
@@ -852,7 +1193,6 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
               </label>
             </div>
 
-            {/* Taxas e Impostos */}
             <div className="bg-stone-50 rounded-xl p-4 border border-stone-200/80 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
@@ -957,7 +1297,6 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
               </div>
             </div>
 
-            {/* Somador rápido de custo de confecção */}
             <div className="bg-stone-50 rounded-xl p-4 border border-stone-200/80 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
