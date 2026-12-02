@@ -333,19 +333,26 @@ export function resolveExactProductCostDetails(
 ): ProductCostResult {
   const norm = (name || "").toLowerCase();
   const skuUp = (sku || "").toUpperCase().trim();
+  const baseSkuWithoutVip = skuUp.replace(/^VIP-/, "");
+  const isExplicitSingleUnit =
+    skuUp.startsWith("VIP-") ||
+    norm.includes("[vip 1 un]") ||
+    norm.includes("(1 un)") ||
+    norm.includes("(1 unidade)") ||
+    norm.includes("- 1 un");
   const isOwn = isOwnProductionTextile(name, sku);
   const effPrice = Number(effectivePrice || 0);
 
-  // 1. Verificação direta por SKU override (apenas se não conflitar com venda unitária)
-  if (skuUp && SPECIFIC_SKU_COSTS[skuUp]) {
-    const rawCost = SPECIFIC_SKU_COSTS[skuUp];
-    // Se o preço de venda for muito inferior ao custo do kit (ex: venda unitária avulsa)
-    if (effPrice > 0 && effPrice < rawCost * 0.75) {
+  // 1. Verificação direta por SKU override (respeitando venda avulsa VIP 1 un)
+  if (baseSkuWithoutVip && SPECIFIC_SKU_COSTS[baseSkuWithoutVip]) {
+    const rawCost = SPECIFIC_SKU_COSTS[baseSkuWithoutVip];
+    // Se for explicitamente venda avulsa (VIP 1 un) ou preço muito inferior ao custo do kit
+    if (isExplicitSingleUnit || (effPrice > 0 && effPrice < rawCost * 0.75)) {
       return {
         cost: Number((rawCost / 2).toFixed(2)),
         is_own_production: isOwn,
         has_missing_cost: false,
-        pack_description: "Unidade Avulsa (1 un)",
+        pack_description: isExplicitSingleUnit ? "Unidade Avulsa (1 un · VIP)" : "Unidade Avulsa (1 un)",
       };
     }
     return {
@@ -357,7 +364,7 @@ export function resolveExactProductCostDetails(
   }
 
   // 2. Kit Fundo do Mar Premium
-  if (norm.includes("fundo do mar") && (norm.includes("kit") || norm.includes("premium"))) {
+  if (!isExplicitSingleUnit && norm.includes("fundo do mar") && (norm.includes("kit") || norm.includes("premium"))) {
     return {
       cost: 34.52,
       is_own_production: true,
@@ -449,7 +456,7 @@ export function resolveExactProductCostDetails(
       const isExplicitKit = norm.includes("kit 2") || norm.includes("2 un") || norm.includes("2un") || norm.includes("par ");
       const isUnitaryByPrice = effPrice > 0 && effPrice < s.lugar_americano.kit2 * 0.70;
 
-      if (isUnitaryByPrice && !isExplicitKit) {
+      if (isExplicitSingleUnit || (isUnitaryByPrice && !isExplicitKit)) {
         return {
           cost: s.lugar_americano.unit,
           is_own_production: true,
@@ -470,7 +477,7 @@ export function resolveExactProductCostDetails(
       const isExplicitKit = norm.includes("kit 2") || norm.includes("2 un") || norm.includes("2un") || norm.includes("par ");
       const isUnitaryByPrice = effPrice > 0 && effPrice < s.guardanapo.kit2 * 0.70;
 
-      if (isUnitaryByPrice && !isExplicitKit) {
+      if (isExplicitSingleUnit || (isUnitaryByPrice && !isExplicitKit)) {
         return {
           cost: s.guardanapo.unit,
           is_own_production: true,
@@ -491,7 +498,7 @@ export function resolveExactProductCostDetails(
       const isExplicitKit = norm.includes("kit 2") || norm.includes("2 un") || norm.includes("2un") || norm.includes("par ");
       const isUnitaryByPrice = effPrice > 0 && effPrice < s.porta_guardanapo.kit2 * 0.70;
 
-      if (isUnitaryByPrice && !isExplicitKit) {
+      if (isExplicitSingleUnit || (isUnitaryByPrice && !isExplicitKit)) {
         return {
           cost: s.porta_guardanapo.unit,
           is_own_production: true,
