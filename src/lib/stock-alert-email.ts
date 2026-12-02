@@ -18,6 +18,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase";
 import { trayApiFetch } from "@/lib/tray-client";
+import { isOwnProductionTextile } from "@/lib/sheet-costs";
 import { getShopeeAdsBalance } from "@/lib/shopee-ads-sync";
 import { getMetaAdsBalance } from "@/lib/meta-ads-sync";
 
@@ -153,14 +154,14 @@ export async function collectStockAndAdsAlerts(): Promise<StockAlertSnapshot> {
     }
   }
 
-  // 3. Filtrar apenas produtos ATIVOS e VISÍVEIS na Loja Virtual (excluindo SKUs internos VIP-)
+  // 3. Filtrar apenas produtos ATIVOS, VISÍVEIS na Loja Virtual e de CONFECÇÃO PRÓPRIA (excluindo terceiros e SKUs VIP-)
   const activeStoreProducts = allTrayProducts.filter((p) => {
     if (String(p.available) !== "1") return false;
     if (String(p.available_in_store) === "0") return false;
     const skuUp = String(p.reference || "").toUpperCase().trim();
     if (skuUp.startsWith("VIP-")) return false;
     if (String(p.name || "").toUpperCase().startsWith("[VIP")) return false;
-    return true;
+    return isOwnProductionTextile(p.name, p.reference);
   });
 
   const outOfStock: StockAlertProductItem[] = [];
@@ -322,106 +323,166 @@ function buildStockAlertEmailHtml(snapshot: StockAlertSnapshot): string {
   const adBalanceSection =
     snapshot.low_ad_balances.length > 0
       ? `
-        <div style="margin-bottom:24px;background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px;">
-          <div style="font-size:13px;font-weight:800;color:#881337;margin-bottom:8px;">
-            💳 Alerta de Saldo Baixo em Anúncios
-          </div>
-          ${snapshot.low_ad_balances
-            .map(
-              (a) => `
-              <div style="font-size:13px;color:#4c0519;padding:4px 0;">
-                • <strong>${escapeHtml(a.label)}:</strong> saldo restante de <strong>${formatBrl(a.balance)}</strong>${
-                  a.estimated_days_left !== null
-                    ? ` (estimativa de <strong>~${a.estimated_days_left} dia(s)</strong> no ritmo atual)`
-                    : ""
-                }
-              </div>`,
-            )
-            .join("")}
-        </div>`
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-bottom:24px;">
+          <tr>
+            <td style="background:#fff5f5;border:1px solid #fecdd3;border-left:4px solid #be123c;border-radius:10px;padding:16px 18px;">
+              <div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;color:#9f1239;margin-bottom:8px;">
+                💳 Saldo Baixo em Anúncios
+              </div>
+              ${snapshot.low_ad_balances
+                .map(
+                  (a) => `
+                  <div style="font-size:13px;color:#4c0519;line-height:1.5;padding:2px 0;">
+                    <strong>${escapeHtml(a.label)}:</strong> restam <strong style="color:#be123c;">${formatBrl(a.balance)}</strong>${
+                      a.estimated_days_left !== null
+                        ? ` <span style="color:#881337;">(duração estimada: ~${a.estimated_days_left} dia${a.estimated_days_left === 1 ? "" : "s"})</span>`
+                        : ""
+                    }
+                  </div>`,
+                )
+                .join("")}
+            </td>
+          </tr>
+        </table>`
       : "";
 
   const outOfStockSection =
     snapshot.out_of_stock.length > 0
       ? `
-        <div style="margin-bottom:24px;">
-          <h2 style="font-size:15px;font-weight:800;color:#991b1b;margin:0 0 10px 0;">
-            🚨 Produtos Esgotados (${snapshot.out_of_stock.length})
-          </h2>
-          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ffffff;border:1px solid #fecaca;border-radius:12px;overflow:hidden;">
-            <tbody>
-              ${renderProductRows(snapshot.out_of_stock, true)}
-            </tbody>
-          </table>
-        </div>`
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-bottom:24px;">
+          <tr>
+            <td style="padding-bottom:10px;">
+              <div style="font-size:14px;font-weight:800;color:#991b1b;">
+                🚨 Esgotados — Confecção Própria (${snapshot.out_of_stock.length})
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="border:1px solid #fecaca;border-radius:12px;overflow:hidden;background:#ffffff;">
+              <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;">
+                <tbody>
+                  ${renderProductRows(snapshot.out_of_stock, true)}
+                </tbody>
+              </table>
+            </td>
+          </tr>
+        </table>`
       : "";
 
   const lowStockSection =
     snapshot.low_stock.length > 0
       ? `
-        <div style="margin-bottom:24px;">
-          <h2 style="font-size:15px;font-weight:800;color:#92400e;margin:0 0 10px 0;">
-            ⚠️ Produtos Acabando — 1 a ${LOW_STOCK_THRESHOLD} unidades (${snapshot.low_stock.length})
-          </h2>
-          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ffffff;border:1px solid #fde68a;border-radius:12px;overflow:hidden;">
-            <tbody>
-              ${renderProductRows(snapshot.low_stock, false)}
-            </tbody>
-          </table>
-        </div>`
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-bottom:24px;">
+          <tr>
+            <td style="padding-bottom:10px;">
+              <div style="font-size:14px;font-weight:800;color:#92400e;">
+                ⚠️ Acabando — 1 a ${LOW_STOCK_THRESHOLD} unidades (${snapshot.low_stock.length})
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="border:1px solid #fde68a;border-radius:12px;overflow:hidden;background:#ffffff;">
+              <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;">
+                <tbody>
+                  ${renderProductRows(snapshot.low_stock, false)}
+                </tbody>
+              </table>
+            </td>
+          </tr>
+        </table>`
       : "";
 
   return `
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:0;background:#fafaf9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
-  <div style="max-width:640px;margin:24px auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;">
-    <div style="background:#292524;padding:24px 28px;color:#ffffff;">
-      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#fbbf24;font-weight:700;">
-        Mesa &amp; Graça · Monitoramento Automático
-      </div>
-      <h1 style="font-size:20px;font-weight:800;margin:6px 0 4px 0;color:#ffffff;">
-        Alerta de Reposição de Estoque &amp; Anúncios
-      </h1>
-      <div style="font-size:12px;color:#d6d3d1;">
-        Verificação realizada em ${dateLabel} (Brasília) · ${snapshot.total_active_checked} produtos ativos auditados
-      </div>
-    </div>
+<body style="margin:0;padding:24px 12px;background:#f5f3ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e7e2da;border-radius:16px;overflow:hidden;border-collapse:separate;">
+    <!-- Filete Superior Editorial -->
+    <tr>
+      <td style="height:4px;background:#451a03;font-size:0;line-height:0;">&nbsp;</td>
+    </tr>
 
-    <div style="padding:24px 28px;">
-      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:8px 0;margin:0 -8px 22px -8px;">
-        <tr>
-          <td style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px;text-align:center;width:33%;">
-            <div style="font-size:22px;font-weight:900;color:#991b1b;">${snapshot.out_of_stock.length}</div>
-            <div style="font-size:11px;font-weight:700;color:#7f1d1d;">Esgotados</div>
-          </td>
-          <td style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px;text-align:center;width:33%;">
-            <div style="font-size:22px;font-weight:900;color:#92400e;">${snapshot.low_stock.length}</div>
-            <div style="font-size:11px;font-weight:700;color:#78350f;">Acabando (1–${LOW_STOCK_THRESHOLD} un)</div>
-          </td>
-          <td style="background:#f5f5f4;border:1px solid #e7e5e4;border-radius:10px;padding:12px;text-align:center;width:33%;">
-            <div style="font-size:22px;font-weight:900;color:${snapshot.low_ad_balances.length > 0 ? "#9f1239" : "#065f46"};">${snapshot.low_ad_balances.length}</div>
-            <div style="font-size:11px;font-weight:700;color:#57534e;">Alertas de Ads</div>
-          </td>
-        </tr>
-      </table>
+    <!-- Cabeçalho Editorial Claro Mesa & Graça -->
+    <tr>
+      <td style="background:#faf7f2;padding:26px 28px 22px 28px;border-bottom:1px solid #ebe5dc;">
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;">
+          <tr>
+            <td style="vertical-align:middle;">
+              <div style="font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;color:#1c1917;letter-spacing:-0.3px;line-height:1;">
+                Mesa<span style="color:#b45309;font-style:italic;">&amp;</span>Graça
+              </div>
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;color:#9a3412;margin-top:8px;">
+                Confecção Própria · Alerta Diário de Reposição
+              </div>
+            </td>
+            <td style="text-align:right;vertical-align:top;">
+              <div style="font-size:11px;font-weight:600;color:#57534e;background:#ffffff;border:1px solid #e7e2da;border-radius:999px;padding:5px 12px;display:inline-block;white-space:nowrap;">
+                ${dateLabel}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2" style="padding-top:14px;">
+              <div style="font-size:18px;font-weight:800;color:#1c1917;line-height:1.3;">
+                Resumo de Estoque Crítico &amp; Saldo de Anúncios
+              </div>
+              <div style="font-size:12px;color:#78716c;margin-top:4px;line-height:1.45;">
+                Auditoria em <strong>${snapshot.total_active_checked} peças ativas de confecção própria</strong> na loja virtual (excluindo cerâmicas de terceiros e itens internos VIP).
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
 
-      ${adBalanceSection}
-      ${outOfStockSection}
-      ${lowStockSection}
+    <!-- Corpo Principal -->
+    <tr>
+      <td style="padding:24px 28px;">
+        <!-- 3 Cards de Resumo (layout tabela 100% alinhado no Gmail) -->
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-bottom:22px;">
+          <tr>
+            <td width="31%" style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:14px 10px;text-align:center;vertical-align:middle;">
+              <div style="font-size:26px;font-weight:900;color:#991b1b;line-height:1.1;">${snapshot.out_of_stock.length}</div>
+              <div style="font-size:11px;font-weight:700;color:#7f1d1d;margin-top:4px;">Esgotados</div>
+            </td>
+            <td width="3.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+            <td width="31%" style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 10px;text-align:center;vertical-align:middle;">
+              <div style="font-size:26px;font-weight:900;color:#92400e;line-height:1.1;">${snapshot.low_stock.length}</div>
+              <div style="font-size:11px;font-weight:700;color:#78350f;margin-top:4px;">Acabando (1–${LOW_STOCK_THRESHOLD} un)</div>
+            </td>
+            <td width="3.5%" style="font-size:0;line-height:0;">&nbsp;</td>
+            <td width="31%" style="background:${snapshot.low_ad_balances.length > 0 ? "#fff1f2" : "#ecfdf5"};border:1px solid ${snapshot.low_ad_balances.length > 0 ? "#fecdd3" : "#a7f3d0"};border-radius:12px;padding:14px 10px;text-align:center;vertical-align:middle;">
+              <div style="font-size:26px;font-weight:900;color:${snapshot.low_ad_balances.length > 0 ? "#be123c" : "#065f46"};line-height:1.1;">${snapshot.low_ad_balances.length}</div>
+              <div style="font-size:11px;font-weight:700;color:${snapshot.low_ad_balances.length > 0 ? "#881337" : "#047857"};margin-top:4px;">Alertas de Ads</div>
+            </td>
+          </tr>
+        </table>
 
-      <div style="text-align:center;margin-top:24px;">
-        <a href="https://catalogo.mesaegraca.com.br/admin/dashboard" style="display:inline-block;background:#451a03;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:12px 24px;border-radius:10px;">
-          Abrir Painel de Vendas &amp; Estoque →
-        </a>
-      </div>
-    </div>
+        ${adBalanceSection}
+        ${outOfStockSection}
+        ${lowStockSection}
 
-    <div style="background:#fafaf9;border-top:1px solid #e7e5e4;padding:14px 28px;font-size:11px;color:#78716c;text-align:center;">
-      Enviado automaticamente pelo Painel Mesa &amp; Graça. Produtos internos [VIP 1 un] são excluídos deste monitoramento.
-    </div>
-  </div>
+        <!-- CTA -->
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-top:8px;">
+          <tr>
+            <td style="text-align:center;padding-top:6px;">
+              <a href="https://catalogo.mesaegraca.com.br/admin/dashboard" style="display:inline-block;background:#451a03;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:10px;">
+                Abrir Painel de Vendas &amp; Estoque →
+              </a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+
+    <!-- Rodapé -->
+    <tr>
+      <td style="background:#faf7f2;border-top:1px solid #ebe5dc;padding:14px 28px;font-size:11px;color:#78716c;text-align:center;">
+        Enviado automaticamente pelo Painel Mesa &amp; Graça · Foco exclusivo em peças de confecção própria.
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
