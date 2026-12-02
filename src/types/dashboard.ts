@@ -62,6 +62,7 @@ export interface AdSpendRecord {
   campaign_name?: string;
   notes?: string;
   created_at?: string;
+  updated_at?: string;
 }
 
 export interface AdSpendSummary {
@@ -76,6 +77,7 @@ export interface AdSpendSummary {
   balance_label?: string;
   balance_status?: "ok" | "low" | "critical" | "unavailable";
   estimated_days_left?: number | null;
+  last_synced_at?: string | null;
 }
 
 export interface MonthlySalesHistory {
@@ -142,6 +144,7 @@ export interface DashboardResponse {
   }>;
   ads: {
     total_spent: number;
+    last_synced_at?: string | null;
     by_platform: AdSpendSummary[];
     recent_records: AdSpendRecord[];
   };

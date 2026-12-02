@@ -371,6 +371,27 @@ function formatFullDateBR(dateStr?: string | null): string {
   return dateStr;
 }
 
+/**
+ * Formata um timestamp ISO para data e hora de Brasília ("02/12/2026 às 13:37" ou curto "02/12 às 13:37").
+ */
+function formatSyncDateTimeBR(isoStr?: string | null, compact = false): string {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return "";
+  const datePart = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    ...(compact ? {} : { year: "numeric" }),
+  }).format(d);
+  const timePart = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+  return `${datePart} às ${timePart}`;
+}
+
 function MercadoLivreIcon({ className = "w-4 h-4" }: { className?: string }) {
   return <ChannelBadgeIcon channel="mercadolivre" className={className} />;
 }
@@ -5371,10 +5392,29 @@ export function DashboardClient() {
               <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                   <div>
-                    <h2 className="text-base font-bold text-stone-900">
-                      Investimento por Plataforma Publicitária
-                    </h2>
-                    <p className="text-xs text-stone-500">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-base font-bold text-stone-900">
+                        Investimento por Plataforma Publicitária
+                      </h2>
+                      {data?.ads.last_synced_at && (() => {
+                        const ageHours = (Date.now() - new Date(data.ads.last_synced_at).getTime()) / (1000 * 60 * 60);
+                        const isStale = Number.isFinite(ageHours) && ageHours > 24;
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                              isStale
+                                ? "bg-amber-50 text-amber-900 border-amber-200"
+                                : "bg-stone-50 text-stone-600 border-stone-200"
+                            }`}
+                            title="Data e hora (Brasília) da última atualização das métricas de anúncios no banco"
+                          >
+                            <ClockIcon className="w-3 h-3 flex-shrink-0" />
+                            <span>Última sincronização: {formatSyncDateTimeBR(data.ads.last_synced_at)}</span>
+                          </span>
+                        );
+                      })()}
+                    </div>
+                    <p className="text-xs text-stone-500 mt-0.5">
                       Clique em um card para filtrar métricas e histórico da plataforma.
                     </p>
                   </div>
@@ -5601,6 +5641,15 @@ export function DashboardClient() {
                             </span>
                           )}
                         </div>
+
+                        {ad.last_synced_at && (
+                          <div className="text-[10px] text-stone-400 flex items-center justify-between gap-1 pt-0.5">
+                            <span>Sync métricas:</span>
+                            <span className="font-mono font-medium text-stone-500 tabular-nums">
+                              {formatSyncDateTimeBR(ad.last_synced_at, true)}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

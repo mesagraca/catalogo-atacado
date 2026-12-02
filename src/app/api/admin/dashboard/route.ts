@@ -1108,14 +1108,15 @@ export async function GET(request: Request) {
     let totalAdSpend = 0;
     const adSummaryByPlatform: Record<
       AdPlatform,
-      { spent: number; imp: number; clk: number; conv: number }
+      { spent: number; imp: number; clk: number; conv: number; lastSyncedAt: string | null }
     > = {
-      shopee_ads: { spent: 0, imp: 0, clk: 0, conv: 0 },
-      mercado_ads: { spent: 0, imp: 0, clk: 0, conv: 0 },
-      tiktok_ads: { spent: 0, imp: 0, clk: 0, conv: 0 },
-      meta_ads: { spent: 0, imp: 0, clk: 0, conv: 0 },
-      google_ads: { spent: 0, imp: 0, clk: 0, conv: 0 },
+      shopee_ads: { spent: 0, imp: 0, clk: 0, conv: 0, lastSyncedAt: null },
+      mercado_ads: { spent: 0, imp: 0, clk: 0, conv: 0, lastSyncedAt: null },
+      tiktok_ads: { spent: 0, imp: 0, clk: 0, conv: 0, lastSyncedAt: null },
+      meta_ads: { spent: 0, imp: 0, clk: 0, conv: 0, lastSyncedAt: null },
+      google_ads: { spent: 0, imp: 0, clk: 0, conv: 0, lastSyncedAt: null },
     };
+    let latestAdsSyncedAt: string | null = null;
     let recentAdRecords: AdSpendRecord[] = [];
 
     if (supabaseAdmin) {
@@ -1132,11 +1133,18 @@ export async function GET(request: Request) {
           const spent = Number(ad.amount_spent || 0);
           totalAdSpend += spent;
           const p = ad.platform as AdPlatform;
+          const syncTs = ad.updated_at || ad.created_at || null;
+          if (syncTs && (!latestAdsSyncedAt || syncTs > latestAdsSyncedAt)) {
+            latestAdsSyncedAt = syncTs;
+          }
           if (adSummaryByPlatform[p]) {
             adSummaryByPlatform[p].spent += spent;
             adSummaryByPlatform[p].imp += Number(ad.impressions || 0);
             adSummaryByPlatform[p].clk += Number(ad.clicks || 0);
             adSummaryByPlatform[p].conv += Number(ad.conversions || 0);
+            if (syncTs && (!adSummaryByPlatform[p].lastSyncedAt || syncTs > adSummaryByPlatform[p].lastSyncedAt)) {
+              adSummaryByPlatform[p].lastSyncedAt = syncTs;
+            }
           }
         }
       }
@@ -1257,7 +1265,7 @@ export async function GET(request: Request) {
     }
 
     const adSummaryArray: AdSpendSummary[] = activeAdPlatforms.map((p) => {
-      const info = adSummaryByPlatform[p] || { spent: 0, imp: 0, clk: 0, conv: 0 };
+      const info = adSummaryByPlatform[p] || { spent: 0, imp: 0, clk: 0, conv: 0, lastSyncedAt: null };
       const chKey = platformToChannel[p];
       // Meta Ads / Google Ads captam vendas tanto na Loja Virtual direta quanto no Grupo VIP (checkout Tray)
       const chRevenue =
@@ -1322,6 +1330,7 @@ export async function GET(request: Request) {
         balance_label: balanceLabel,
         balance_status: balanceStatus,
         estimated_days_left: estimatedDaysLeft,
+        last_synced_at: info.lastSyncedAt,
       };
     });
 
@@ -1393,6 +1402,7 @@ export async function GET(request: Request) {
       daily_timeline: timelineArray,
       ads: {
         total_spent: totalAdSpend,
+        last_synced_at: latestAdsSyncedAt,
         by_platform: adSummaryArray,
         recent_records: recentAdRecords,
       },
