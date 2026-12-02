@@ -857,6 +857,38 @@ export function DashboardClient() {
   const [selectedAdPlatform, setSelectedAdPlatform] = useState<"all" | AdPlatform>("all");
   const [expandedAdRecordId, setExpandedAdRecordId] = useState<string | null>(null);
   const [syncAdsResult, setSyncAdsResult] = useState<string | null>(null);
+  const [isSendingStockAlert, setIsSendingStockAlert] = useState<boolean>(false);
+  const [stockAlertFeedback, setStockAlertFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleSendStockAlert = async () => {
+    setIsSendingStockAlert(true);
+    setStockAlertFeedback(null);
+    try {
+      const res = await fetch("/api/admin/dashboard/stock-alerts", { method: "POST" });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        sent?: boolean;
+        snapshot?: { out_of_stock_count?: number; low_stock_count?: number; low_ad_balances_count?: number };
+        error?: string;
+        skipped_reason?: string;
+      };
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Não foi possível enviar o alerta por e-mail.");
+      }
+      const outC = json.snapshot?.out_of_stock_count ?? 0;
+      const lowC = json.snapshot?.low_stock_count ?? 0;
+      const adsC = json.snapshot?.low_ad_balances_count ?? 0;
+      setStockAlertFeedback({
+        ok: true,
+        text: `E-mail enviado! (${outC} esgotado(s) · ${lowC} acabando${adsC > 0 ? ` · ${adsC} alerta(s) de Ads` : ""})`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Erro ao enviar e-mail.";
+      setStockAlertFeedback({ ok: false, text: msg });
+    } finally {
+      setIsSendingStockAlert(false);
+    }
+  };
 
   const handleSyncAds = async () => {
     setIsSyncingAds(true);
@@ -2235,13 +2267,15 @@ export function DashboardClient() {
         {/* ALERTA DE ESTOQUE CRÍTICO (Apenas produtos ativos e com alto giro)         */}
         {/* ========================================================================= */}
         {(() => {
-          const lowStockProducts = (data?.products || []).filter(
-            (p) =>
-              p.is_active !== false && // Apenas produtos ATIVOS e VISÍVEIS na loja
-              p.stock_quantity != null &&
-              p.stock_quantity <= 8 &&
-              p.units_sold >= 2
-          );
+          const lowStockProducts = (data?.products || [])
+            .filter(
+              (p) =>
+                p.is_active !== false && // Apenas produtos ATIVOS e VISÍVEIS na loja
+                p.stock_quantity != null &&
+                p.stock_quantity <= 8 &&
+                (p.units_sold >= 2 || p.stock_quantity <= 0)
+            )
+            .sort((a, b) => (a.stock_quantity ?? 0) - (b.stock_quantity ?? 0) || b.units_sold - a.units_sold);
           if (lowStockProducts.length === 0) return null;
 
           return (
@@ -2249,33 +2283,80 @@ export function DashboardClient() {
               <div className="flex items-start gap-3">
                 <span className="text-2xl flex-shrink-0">⚠️</span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-bold text-amber-950">
-                    Alerta de Estoque Crítico em Produtos de Alta Rentabilidade
-                  </h3>
-                  <p className="text-xs text-amber-900/80 mt-0.5 mb-3">
-                    Estes produtos possuem alta saída e excelente margem, mas estão com estoque reduzido no catálogo. Reponha para evitar pausa nos marketplaces.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {lowStockProducts.slice(0, 3).map((lp) => (
-                      <div
-                        key={lp.sku}
-                        className="bg-white rounded-xl border border-amber-200 p-2.5 flex items-center gap-2.5 text-xs shadow-2xs"
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-amber-950">
+                        Alerta de Estoque Crítico em Produtos de Alta Rentabilidade
+                      </h3>
+                      <p className="text-xs text-amber-900/80 mt-0.5">
+                        Estes produtos possuem alta saída e excelente margem, mas estão acabando ou esgotados no catálogo. O aviso automático por e-mail também é enviado diariamente às 08h00.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSendStockAlert}
+                      disabled={isSendingStockAlert}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-950 hover:bg-amber-900 disabled:opacity-50 text-white transition shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap self-start flex-shrink-0 cursor-pointer active:scale-[0.98]"
+                      title="Disparar agora o relatório completo de produtos esgotados, acabando (1–5 un) e saldo de anúncios por e-mail"
+                    >
+                      <span>{isSendingStockAlert ? "⏳" : "📧"}</span>
+                      <span>{isSendingStockAlert ? "Enviando e-mail..." : "Enviar alerta por e-mail"}</span>
+                    </button>
+                  </div>
+
+                  {stockAlertFeedback && (
+                    <div
+                      className={`mb-3 px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 border ${
+                        stockAlertFeedback.ok
+                          ? "bg-emerald-50 text-emerald-900 border-emerald-200"
+                          : "bg-rose-50 text-rose-900 border-rose-200"
+                      }`}
+                    >
+                      <span>{stockAlertFeedback.ok ? "✓ " : "⚠ "}{stockAlertFeedback.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => setStockAlertFeedback(null)}
+                        className="font-bold hover:underline cursor-pointer"
                       >
-                        <div className="w-10 h-10 rounded-lg border border-stone-200 bg-stone-100 flex-shrink-0 overflow-hidden flex items-center justify-center">
-                          {lp.image_url ? (
-                            <img src={lp.image_url} alt={lp.name} className="w-full h-full object-cover" />
-                          ) : (
-                            <span>🖼️</span>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="font-semibold text-stone-900 line-clamp-1">{lp.name}</div>
-                          <div className="text-[11px] text-amber-800 font-medium">
-                            Restam apenas: <strong className="font-bold text-rose-700">{lp.stock_quantity} un</strong>
+                        ✕
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {lowStockProducts.slice(0, 6).map((lp) => {
+                      const isOut = (lp.stock_quantity ?? 0) <= 0;
+                      return (
+                        <div
+                          key={lp.sku}
+                          className={`bg-white rounded-xl border p-2.5 flex items-center gap-2.5 text-xs shadow-2xs ${
+                            isOut ? "border-rose-300" : "border-amber-200"
+                          }`}
+                        >
+                          <div className="w-10 h-10 rounded-lg border border-stone-200 bg-stone-100 flex-shrink-0 overflow-hidden flex items-center justify-center">
+                            {lp.image_url ? (
+                              <img src={lp.image_url} alt={lp.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <span>🖼️</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-stone-900 line-clamp-1">{lp.name}</div>
+                            <div className="text-[11px] font-medium">
+                              {isOut ? (
+                                <span className="inline-flex items-center gap-1 text-rose-700 font-extrabold">
+                                  🚨 ESGOTADO ({lp.stock_quantity} un)
+                                </span>
+                              ) : (
+                                <span className="text-amber-800">
+                                  Restam apenas: <strong className="font-bold text-rose-700">{lp.stock_quantity} un</strong>
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
