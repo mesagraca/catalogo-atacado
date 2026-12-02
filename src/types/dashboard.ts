@@ -72,6 +72,10 @@ export interface AdSpendSummary {
   clicks: number;
   conversions: number;
   roas?: number;
+  remaining_balance?: number | null;
+  balance_label?: string;
+  balance_status?: "ok" | "low" | "critical" | "unavailable";
+  estimated_days_left?: number | null;
 }
 
 export interface MonthlySalesHistory {

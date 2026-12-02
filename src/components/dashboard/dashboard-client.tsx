@@ -5560,6 +5560,47 @@ export function DashboardClient() {
                             </div>
                           </div>
                         </div>
+
+                        {/* Saldo / Créditos Restantes na Plataforma */}
+                        <div
+                          className={`mt-1 pt-2 border-t border-stone-200/80 flex items-center justify-between gap-2 text-[11px] ${
+                            ad.balance_status === "critical"
+                              ? "text-rose-700"
+                              : ad.balance_status === "low"
+                              ? "text-amber-800"
+                              : ad.balance_status === "ok"
+                              ? "text-emerald-800"
+                              : "text-stone-400"
+                          }`}
+                        >
+                          <span className="font-medium truncate">
+                            {ad.remaining_balance != null ? "💳 Saldo restante:" : "💳 Saldo:"}
+                          </span>
+                          {ad.remaining_balance != null ? (
+                            <span className="inline-flex items-center gap-1.5 font-extrabold tabular-nums whitespace-nowrap">
+                              <span>{money(ad.remaining_balance)}</span>
+                              {ad.estimated_days_left != null && (
+                                <span
+                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${
+                                    ad.balance_status === "critical"
+                                      ? "bg-rose-100 text-rose-800 border-rose-300"
+                                      : ad.balance_status === "low"
+                                      ? "bg-amber-100 text-amber-900 border-amber-300"
+                                      : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  }`}
+                                  title="Estimativa de duração do saldo com base na média diária recente de investimento"
+                                >
+                                  {ad.balance_status === "critical" || ad.balance_status === "low" ? "⚠ " : ""}
+                                  ~{ad.estimated_days_left}d
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-medium text-stone-400 truncate">
+                              {ad.balance_label || "API não conectada"}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

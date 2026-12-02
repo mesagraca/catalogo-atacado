@@ -6,6 +6,8 @@ import {
   syncRecentTrayOrdersToSupabase,
   loadHistoricalOrdersFromSupabase,
 } from "@/lib/tray-orders-sync";
+import { getShopeeAdsBalance } from "@/lib/shopee-ads-sync";
+import { getMetaAdsBalance } from "@/lib/meta-ads-sync";
 import marketplacePricesData from "@/data/marketplace_prices.json";
 
 export const maxDuration = 60;
@@ -1228,6 +1230,32 @@ export async function GET(request: Request) {
       google_ads: "site",
     };
 
+    // Consultar saldo/créditos restantes de Shopee Ads e Meta Ads em paralelo (cache 5min, fallback gracioso)
+    const [shopeeBalSettled, metaBalSettled] = await Promise.allSettled([
+      getShopeeAdsBalance(),
+      getMetaAdsBalance(),
+    ]);
+    const shopeeBal =
+      shopeeBalSettled.status === "fulfilled" ? shopeeBalSettled.value : { available: false, balance: null };
+    const metaBal =
+      metaBalSettled.status === "fulfilled"
+        ? metaBalSettled.value
+        : { available: false, balance: null, is_prepay: false };
+
+    const activeSpendDaysByPlatform: Record<string, { days: number; recent7dSpend: number; recent7dDays: number }> = {};
+    const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+    for (const rec of recentAdRecords) {
+      const spent = Number(rec.amount_spent || 0);
+      if (spent <= 0) continue;
+      const cur = activeSpendDaysByPlatform[rec.platform] || { days: 0, recent7dSpend: 0, recent7dDays: 0 };
+      cur.days += 1;
+      if (rec.date >= sevenDaysAgoIso) {
+        cur.recent7dSpend += spent;
+        cur.recent7dDays += 1;
+      }
+      activeSpendDaysByPlatform[rec.platform] = cur;
+    }
+
     const adSummaryArray: AdSpendSummary[] = activeAdPlatforms.map((p) => {
       const info = adSummaryByPlatform[p] || { spent: 0, imp: 0, clk: 0, conv: 0 };
       const chKey = platformToChannel[p];
@@ -1239,6 +1267,49 @@ export async function GET(request: Request) {
       // ROAS atribuído rigorosamente ao faturamento do(s) canal(is) correspondente(s)
       const platformRoas = info.spent > 0 && chRevenue > 0 ? chRevenue / info.spent : 0;
 
+      let remainingBalance: number | null = null;
+      let balanceLabel = "API não conectada";
+      let balanceStatus: "ok" | "low" | "critical" | "unavailable" = "unavailable";
+
+      if (p === "shopee_ads") {
+        if (shopeeBal.available && shopeeBal.balance !== null) {
+          remainingBalance = shopeeBal.balance;
+          balanceLabel = "Saldo Shopee Ads";
+        } else {
+          balanceLabel = "Saldo indisponível";
+        }
+      } else if (p === "meta_ads") {
+        if (metaBal.available && metaBal.balance !== null) {
+          remainingBalance = metaBal.balance;
+          balanceLabel = metaBal.display_label || "Saldo Meta Ads";
+        } else {
+          balanceLabel = "Saldo indisponível";
+        }
+      }
+
+      const spendStats = activeSpendDaysByPlatform[p];
+      const avgDailySpend =
+        spendStats && spendStats.recent7dDays > 0
+          ? spendStats.recent7dSpend / spendStats.recent7dDays
+          : spendStats && spendStats.days > 0
+          ? info.spent / spendStats.days
+          : 0;
+
+      const estimatedDaysLeft =
+        remainingBalance !== null && avgDailySpend > 0
+          ? Math.max(0, Math.floor(remainingBalance / avgDailySpend))
+          : null;
+
+      if (remainingBalance !== null) {
+        if (remainingBalance < 50 || (estimatedDaysLeft !== null && estimatedDaysLeft <= 1)) {
+          balanceStatus = "critical";
+        } else if (remainingBalance < 120 || (estimatedDaysLeft !== null && estimatedDaysLeft <= 3)) {
+          balanceStatus = "low";
+        } else {
+          balanceStatus = "ok";
+        }
+      }
+
       return {
         platform: p,
         platform_name: platformLabels[p],
@@ -1247,6 +1318,10 @@ export async function GET(request: Request) {
         clicks: info.clk,
         conversions: info.conv,
         roas: platformRoas,
+        remaining_balance: remainingBalance,
+        balance_label: balanceLabel,
+        balance_status: balanceStatus,
+        estimated_days_left: estimatedDaysLeft,
       };
     });
 

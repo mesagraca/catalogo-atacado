@@ -45,14 +45,126 @@ export interface MetaSyncResult {
   };
 }
 
+export interface MetaBalanceResult {
+  available: boolean;
+  balance: number | null;
+  is_prepay: boolean;
+  display_label?: string;
+  error?: string;
+}
+
+const META_BALANCE_CACHE_TTL_MS = 5 * 60 * 1000;
+let metaBalanceCache: { timestamp: number; data: MetaBalanceResult } | null = null;
+
 /**
- * Converte o ID da conta da Meta garantindo o formato limpo numÃ©rico.
+ * Converte o ID da conta da Meta garantindo o formato limpo numérico.
  *
  * @param {string} rawId - ID informado (com ou sem prefixo act_)
  * @returns {string} ID sem prefixo
  */
 export function normalizeMetaAccountId(rawId: string): string {
   return rawId.trim().replace(/^act_/i, "");
+}
+
+/**
+ * Extrai valor monetario BRL de strings da Meta como "Saldo disponível (R$514,54 BRL)".
+ */
+function parseMetaPrepayDisplayAmount(displayString?: string): number | null {
+  if (!displayString) return null;
+  const match = displayString.match(/R\$\s*([\d.]+,\d{2})|([\d.]+,\d{2})\s*BRL/i);
+  const raw = match?.[1] || match?.[2];
+  if (!raw) return null;
+  const numeric = Number(raw.replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(numeric) ? Number(numeric.toFixed(2)) : null;
+}
+
+/**
+ * Consulta o saldo ou credito restante da conta de anuncios da Meta (Instagram & Facebook Ads).
+ *
+ * @description
+ * Consulta `GET /v21.0/act_{id}` solicitando `is_prepay_account`, `funding_source_details`,
+ * `spend_cap`, `amount_spent` e `balance`. Em contas pre-pagas extrai o saldo disponivel real
+ * informado pela Meta; em contas pos-pagas com limite, calcula `spend_cap - amount_spent`.
+ *
+ * @param {boolean} [forceRefresh=false] - Ignora cache em memoria de 5 minutos
+ * @returns {Promise<MetaBalanceResult>} Saldo disponivel em BRL ou motivo de indisponibilidade
+ * @example
+ * const bal = await getMetaAdsBalance();
+ * // => { available: true, balance: 514.54, is_prepay: true }
+ * @category Admin/Integrations
+ * @since v4.3.0
+ */
+export async function getMetaAdsBalance(forceRefresh = false): Promise<MetaBalanceResult> {
+  if (!forceRefresh && metaBalanceCache && Date.now() - metaBalanceCache.timestamp < META_BALANCE_CACHE_TTL_MS) {
+    return metaBalanceCache.data;
+  }
+
+  const token = process.env.META_ACCESS_TOKEN;
+  const rawAccountId = process.env.META_AD_ACCOUNT_ID;
+  if (!token || !rawAccountId) {
+    return {
+      available: false,
+      balance: null,
+      is_prepay: false,
+      error: "Credenciais da Meta nao configuradas.",
+    };
+  }
+
+  const accountId = normalizeMetaAccountId(rawAccountId);
+  const fields = "currency,account_status,is_prepay_account,balance,spend_cap,amount_spent,funding_source_details";
+  const url = `https://graph.facebook.com/v21.0/act_${accountId}?fields=${fields}&access_token=${encodeURIComponent(token)}`;
+
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    const json = (await res.json().catch(() => ({}))) as {
+      is_prepay_account?: boolean;
+      balance?: string;
+      spend_cap?: string;
+      amount_spent?: string;
+      funding_source_details?: { display_string?: string };
+      error?: { message?: string };
+    };
+
+    if (!res.ok || json.error) {
+      return {
+        available: false,
+        balance: null,
+        is_prepay: false,
+        error: json.error?.message || `HTTP ${res.status}`,
+      };
+    }
+
+    const isPrepay = Boolean(json.is_prepay_account);
+    let resolvedBalance: number | null = null;
+
+    if (isPrepay) {
+      resolvedBalance = parseMetaPrepayDisplayAmount(json.funding_source_details?.display_string);
+    }
+
+    if (resolvedBalance === null && json.spend_cap && Number(json.spend_cap) > 0) {
+      const capBrl = Number(json.spend_cap) / 100;
+      const spentBrl = Number(json.amount_spent || 0) / 100;
+      resolvedBalance = Number(Math.max(0, capBrl - spentBrl).toFixed(2));
+    }
+
+    const data: MetaBalanceResult = {
+      available: resolvedBalance !== null,
+      balance: resolvedBalance,
+      is_prepay: isPrepay,
+      display_label: isPrepay ? "Saldo pré-pago" : "Limite restante",
+    };
+
+    metaBalanceCache = { timestamp: Date.now(), data };
+    return data;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      available: false,
+      balance: null,
+      is_prepay: false,
+      error: msg,
+    };
+  }
 }
 
 /**
