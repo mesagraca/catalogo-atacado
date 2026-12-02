@@ -67,6 +67,8 @@ export interface SendStockAlertResult {
 const LOW_STOCK_THRESHOLD = 5;
 const AD_BALANCE_LOW_THRESHOLD = 120;
 const AD_BALANCE_CRITICAL_THRESHOLD = 50;
+const TRAY_PRODUCTS_LIST_URL =
+  "https://www.mesaegraca.com.br/admin/products/list?sort=-id&page%5Bsize%5D=200&page%5Bnumber%5D=1";
 
 interface TrayProductListResponse {
   Products?: Array<{
@@ -290,13 +292,14 @@ function buildStockAlertEmailHtml(snapshot: StockAlertSnapshot): string {
         const badgeBg = isOut ? "#fee2e2" : "#fef3c7";
         const badgeColor = isOut ? "#991b1b" : "#92400e";
         const badgeText = isOut ? `ESGOTADO (${item.stock} un)` : `Restam ${item.stock} un`;
+        const trayEditUrl = `https://www.mesaegraca.com.br/admin/products/${encodeURIComponent(item.id)}/edit`;
         const salesText =
           item.units_sold_30d > 0
             ? `<span style="color:#047857;font-weight:700;">${item.units_sold_30d} venda(s) em 30d</span>`
             : `<span style="color:#78716c;">Sem vendas em 30d</span>`;
         const imgHtml = item.image_url
-          ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" width="48" height="48" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e7e5e4;display:block;" />`
-          : `<div style="width:48px;height:48px;border-radius:8px;background:#f5f5f4;border:1px solid #e7e5e4;text-align:center;line-height:48px;font-size:18px;">📦</div>`;
+          ? `<a href="${trayEditUrl}" target="_blank" style="text-decoration:none;display:block;"><img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" width="48" height="48" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e7e5e4;display:block;" /></a>`
+          : `<a href="${trayEditUrl}" target="_blank" style="text-decoration:none;display:block;width:48px;height:48px;border-radius:8px;background:#f5f5f4;border:1px solid #e7e5e4;text-align:center;line-height:48px;font-size:18px;">📦</a>`;
 
         return `
           <tr>
@@ -304,7 +307,9 @@ function buildStockAlertEmailHtml(snapshot: StockAlertSnapshot): string {
               ${imgHtml}
             </td>
             <td style="padding:10px 8px;border-bottom:1px solid #f5f5f4;vertical-align:middle;">
-              <div style="font-size:13px;font-weight:700;color:#1c1917;line-height:1.35;">${escapeHtml(item.name)}</div>
+              <div style="font-size:13px;font-weight:700;line-height:1.35;">
+                <a href="${trayEditUrl}" target="_blank" style="color:#1c1917;text-decoration:none;">${escapeHtml(item.name)}</a>
+              </div>
               <div style="font-size:11px;color:#78716c;margin-top:3px;">
                 SKU: <code style="font-family:monospace;background:#f5f5f4;padding:1px 5px;border-radius:4px;color:#44403c;">${escapeHtml(item.sku)}</code>
                 &nbsp;·&nbsp; ${formatBrl(item.price)}
@@ -312,9 +317,16 @@ function buildStockAlertEmailHtml(snapshot: StockAlertSnapshot): string {
               </div>
             </td>
             <td style="padding:10px 8px;border-bottom:1px solid #f5f5f4;text-align:right;vertical-align:middle;white-space:nowrap;">
-              <span style="display:inline-block;background:${badgeBg};color:${badgeColor};font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;">
-                ${badgeText}
-              </span>
+              <div>
+                <a href="${trayEditUrl}" target="_blank" style="display:inline-block;background:${badgeBg};color:${badgeColor};font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-decoration:none;">
+                  ${badgeText}
+                </a>
+              </div>
+              <div style="margin-top:4px;">
+                <a href="${trayEditUrl}" target="_blank" style="font-size:10px;font-weight:700;color:#9a3412;text-decoration:none;">
+                  Editar na Tray →
+                </a>
+              </div>
             </td>
           </tr>`;
       })
@@ -467,9 +479,14 @@ function buildStockAlertEmailHtml(snapshot: StockAlertSnapshot): string {
         <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-top:8px;">
           <tr>
             <td style="text-align:center;padding-top:6px;">
-              <a href="https://catalogo.mesaegraca.com.br/admin/dashboard" style="display:inline-block;background:#451a03;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:10px;">
-                Abrir Painel de Vendas &amp; Estoque →
+              <a href="${TRAY_PRODUCTS_LIST_URL}" target="_blank" style="display:inline-block;background:#451a03;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:10px;">
+                Gerenciar Produtos na Tray →
               </a>
+              <div style="margin-top:10px;">
+                <a href="https://catalogo.mesaegraca.com.br/admin/dashboard" target="_blank" style="font-size:11px;font-weight:600;color:#78716c;text-decoration:underline;">
+                  ou abrir Painel de Vendas &amp; Lucro
+                </a>
+              </div>
             </td>
           </tr>
         </table>
