@@ -1439,17 +1439,22 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     text="Valor fixo em reais de frete subsidiado por você nas vendas da Loja Virtual (ex: campanhas de frete grátis)."
                   />
                 </div>
-                <input
-                  id="adv-site-shipping"
-                  type="number"
-                  step="1"
-                  min="0"
-                  value={taxConfig.siteSubsidizedShipping}
-                  onChange={(e) =>
-                    setTaxConfig({ ...taxConfig, siteSubsidizedShipping: Math.max(0, Number(e.target.value)) })
-                  }
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
-                />
+                <div className="relative mt-1 flex items-center">
+                  <span className="absolute left-2.5 text-[11px] font-semibold text-stone-400 pointer-events-none select-none">
+                    R$
+                  </span>
+                  <input
+                    id="adv-site-shipping"
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={taxConfig.siteSubsidizedShipping}
+                    onChange={(e) =>
+                      setTaxConfig({ ...taxConfig, siteSubsidizedShipping: Math.max(0, Number(e.target.value)) })
+                    }
+                    className="w-full rounded-lg border border-stone-300 bg-white pl-8 pr-2 py-1.5 font-mono text-stone-900"
+                  />
+                </div>
               </div>
 
               <div className="block">
@@ -1462,15 +1467,20 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     text="Custo adicional de caixa, papel de seda, fita ou mimo somado ao envio além do custo unitário da peça."
                   />
                 </div>
-                <input
-                  id="adv-extra-pkg"
-                  type="number"
-                  step="0.50"
-                  min="0"
-                  value={extraPackagingCost}
-                  onChange={(e) => setExtraPackagingCost(Math.max(0, Number(e.target.value)))}
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
-                />
+                <div className="relative mt-1 flex items-center">
+                  <span className="absolute left-2.5 text-[11px] font-semibold text-stone-400 pointer-events-none select-none">
+                    R$
+                  </span>
+                  <input
+                    id="adv-extra-pkg"
+                    type="number"
+                    step="0.50"
+                    min="0"
+                    value={extraPackagingCost}
+                    onChange={(e) => setExtraPackagingCost(Math.max(0, Number(e.target.value)))}
+                    className="w-full rounded-lg border border-stone-300 bg-white pl-8 pr-2 py-1.5 font-mono text-stone-900"
+                  />
+                </div>
               </div>
 
               <div className="block">
@@ -1483,18 +1493,23 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     text="Percentual de desconto aplicado sobre o preço da Loja Virtual para definir o valor exclusivo do Grupo VIP."
                   />
                 </div>
-                <input
-                  id="adv-vip-discount"
-                  type="number"
-                  step="1"
-                  min="0"
-                  max="50"
-                  value={taxConfig.vipDiscountPercent}
-                  onChange={(e) =>
-                    setTaxConfig({ ...taxConfig, vipDiscountPercent: Math.max(0, Number(e.target.value)) })
-                  }
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
-                />
+                <div className="relative mt-1 flex items-center">
+                  <input
+                    id="adv-vip-discount"
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="50"
+                    value={taxConfig.vipDiscountPercent}
+                    onChange={(e) =>
+                      setTaxConfig({ ...taxConfig, vipDiscountPercent: Math.max(0, Number(e.target.value)) })
+                    }
+                    className="w-full rounded-lg border border-stone-300 bg-white pl-2.5 pr-7 py-1.5 font-mono text-stone-900"
+                  />
+                  <span className="absolute right-2.5 text-[11px] font-semibold text-stone-400 pointer-events-none select-none">
+                    %
+                  </span>
+                </div>
               </div>
 
               <div className="block">
@@ -1556,14 +1571,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                       text="Alíquota de imposto sobre o faturamento (ex: Simples Nacional) descontada sobre o valor da venda em todos os canais."
                     />
                   </div>
-                  <input
-                    id="adv-tax-pct"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.taxPercent}
-                    onChange={(e) => setTaxConfig({ ...taxConfig, taxPercent: Math.max(0, Number(e.target.value)) })}
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <input
+                      id="adv-tax-pct"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.taxPercent}
+                      onChange={(e) => setTaxConfig({ ...taxConfig, taxPercent: Math.max(0, Number(e.target.value)) })}
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-2 pr-6 py-1.5 font-mono"
+                    />
+                    <span className="absolute right-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      %
+                    </span>
+                  </div>
                 </div>
                 <div className="block">
                   <div className="flex items-center gap-1">
@@ -1575,37 +1595,47 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                       text="Comissão percentual cobrada pela Shopee sobre o preço anunciado (inclui Programa Frete Grátis, padrão 20%)."
                     />
                   </div>
-                  <input
-                    id="adv-shopee-pct"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.shopeeCommissionPercent}
-                    onChange={(e) =>
-                      setTaxConfig({ ...taxConfig, shopeeCommissionPercent: Math.max(0, Number(e.target.value)) })
-                    }
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <input
+                      id="adv-shopee-pct"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.shopeeCommissionPercent}
+                      onChange={(e) =>
+                        setTaxConfig({ ...taxConfig, shopeeCommissionPercent: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-2 pr-6 py-1.5 font-mono"
+                    />
+                    <span className="absolute right-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      %
+                    </span>
+                  </div>
                 </div>
                 <div className="block">
                   <div className="flex items-center gap-1">
                     <label htmlFor="adv-shopee-fix" className="text-[10px] font-semibold text-stone-500">
-                      Shopee Fixa
+                      Shopee Fixa (R$)
                     </label>
                     <InfoTooltip
                       align="center"
                       text="Tarifa fixa em reais cobrada pela Shopee por item vendido (padrão R$ 4,50)."
                     />
                   </div>
-                  <input
-                    id="adv-shopee-fix"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.shopeeFixedFee}
-                    onChange={(e) =>
-                      setTaxConfig({ ...taxConfig, shopeeFixedFee: Math.max(0, Number(e.target.value)) })
-                    }
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <span className="absolute left-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      R$
+                    </span>
+                    <input
+                      id="adv-shopee-fix"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.shopeeFixedFee}
+                      onChange={(e) =>
+                        setTaxConfig({ ...taxConfig, shopeeFixedFee: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-7 pr-2 py-1.5 font-mono"
+                    />
+                  </div>
                 </div>
                 <div className="block">
                   <div className="flex items-center gap-1">
@@ -1617,58 +1647,73 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                       text="Comissão percentual cobrada pelo Mercado Livre sobre o preço de venda (ex: 19% no anúncio Premium)."
                     />
                   </div>
-                  <input
-                    id="adv-ml-pct"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.mlCommissionPercent}
-                    onChange={(e) =>
-                      setTaxConfig({ ...taxConfig, mlCommissionPercent: Math.max(0, Number(e.target.value)) })
-                    }
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <input
+                      id="adv-ml-pct"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.mlCommissionPercent}
+                      onChange={(e) =>
+                        setTaxConfig({ ...taxConfig, mlCommissionPercent: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-2 pr-6 py-1.5 font-mono"
+                    />
+                    <span className="absolute right-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      %
+                    </span>
+                  </div>
                 </div>
                 <div className="block">
                   <div className="flex items-center gap-1">
                     <label htmlFor="adv-ml-fix" className="text-[10px] font-semibold text-stone-500">
-                      ML Fixa &lt;79
+                      ML Fixa &lt;79 (R$)
                     </label>
                     <InfoTooltip
                       align="center"
                       text="Taxa fixa em reais cobrada pelo Mercado Livre em anúncios vendidos abaixo de R$ 79,00."
                     />
                   </div>
-                  <input
-                    id="adv-ml-fix"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.mlFixedFeeUnder79}
-                    onChange={(e) =>
-                      setTaxConfig({ ...taxConfig, mlFixedFeeUnder79: Math.max(0, Number(e.target.value)) })
-                    }
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <span className="absolute left-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      R$
+                    </span>
+                    <input
+                      id="adv-ml-fix"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.mlFixedFeeUnder79}
+                      onChange={(e) =>
+                        setTaxConfig({ ...taxConfig, mlFixedFeeUnder79: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-7 pr-2 py-1.5 font-mono"
+                    />
+                  </div>
                 </div>
                 <div className="block">
                   <div className="flex items-center gap-1">
                     <label htmlFor="adv-ml-ship" className="text-[10px] font-semibold text-stone-500">
-                      ML Frete ≥79
+                      ML Frete ≥79 (R$)
                     </label>
                     <InfoTooltip
                       align="right"
                       text="Custo médio de frete grátis obrigatório descontado do vendedor no Mercado Livre quando o anúncio custa R$ 79,00 ou mais."
                     />
                   </div>
-                  <input
-                    id="adv-ml-ship"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.mlFreeShippingOver79}
-                    onChange={(e) =>
-                      setTaxConfig({ ...taxConfig, mlFreeShippingOver79: Math.max(0, Number(e.target.value)) })
-                    }
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <span className="absolute left-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      R$
+                    </span>
+                    <input
+                      id="adv-ml-ship"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.mlFreeShippingOver79}
+                      onChange={(e) =>
+                        setTaxConfig({ ...taxConfig, mlFreeShippingOver79: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-7 pr-2 py-1.5 font-mono"
+                    />
+                  </div>
                 </div>
                 <div className="block">
                   <div className="flex items-center gap-1">
@@ -1680,29 +1725,39 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                       text="Comissão percentual cobrada pelo TikTok Shop sobre o valor da venda (além da taxa fixa por pedido)."
                     />
                   </div>
-                  <input
-                    id="adv-tiktok-pct"
-                    type="number"
-                    step="0.5"
-                    value={taxConfig.tiktokCommissionPercent}
-                    onChange={(e) =>
-                      setTaxConfig({ ...taxConfig, tiktokCommissionPercent: Math.max(0, Number(e.target.value)) })
-                    }
-                    className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                  />
+                  <div className="relative mt-0.5 flex items-center">
+                    <input
+                      id="adv-tiktok-pct"
+                      type="number"
+                      step="0.5"
+                      value={taxConfig.tiktokCommissionPercent}
+                      onChange={(e) =>
+                        setTaxConfig({ ...taxConfig, tiktokCommissionPercent: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full rounded-lg border border-stone-300 bg-white pl-2 pr-6 py-1.5 font-mono"
+                    />
+                    <span className="absolute right-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                      %
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
 
             <div className="bg-stone-50 rounded-xl p-4 border border-stone-200/80 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600 inline-flex items-center gap-1.5">
-                  <span>🧵 Somar Custo de Confecção (Peça Nova)</span>
-                  <InfoTooltip
-                    align="left"
-                    text="Calculadora auxiliar para descobrir o custo de produção de uma peça nova somando insumos e costura. Clique em 'Usar como custo' para preencher o campo principal."
-                  />
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600 inline-flex items-center gap-1.5">
+                    <span>🧵 Somar Custo de Confecção (Peça Nova)</span>
+                    <InfoTooltip
+                      align="left"
+                      text="Calculadora auxiliar para descobrir o custo de produção em reais (R$) de uma peça nova somando insumos e mão de obra. Clique em 'Usar como custo' para preencher o campo principal."
+                    />
+                  </span>
+                  <span className="text-[10px] font-medium text-stone-500 bg-white border border-stone-200 px-2 py-0.5 rounded-full">
+                    Valores em R$ por peça
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setUnitCost(craftSum)}
@@ -1711,30 +1766,35 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   Usar {money(craftSum)} como custo
                 </button>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
                 {(
                   [
-                    { k: "tecido", label: "Tecido" },
-                    { k: "bordado", label: "Bordado" },
-                    { k: "entretela", label: "Entretela" },
-                    { k: "etiqueta", label: "Etiqueta" },
-                    { k: "linha", label: "Linha" },
-                    { k: "costura", label: "Costura" },
-                    { k: "embalagem", label: "Embalagem" },
+                    { k: "tecido", label: "Tecido (R$)" },
+                    { k: "bordado", label: "Bordado (R$)" },
+                    { k: "entretela", label: "Entretela (R$)" },
+                    { k: "etiqueta", label: "Etiqueta (R$)" },
+                    { k: "linha", label: "Linha (R$)" },
+                    { k: "costura", label: "Costura (R$)" },
+                    { k: "embalagem", label: "Embalagem (R$)" },
                   ] as const
                 ).map((f) => (
                   <label key={f.k} className="block">
                     <span className="text-[10px] font-semibold text-stone-500">{f.label}</span>
-                    <input
-                      type="number"
-                      step="0.10"
-                      min="0"
-                      value={craftParts[f.k]}
-                      onChange={(e) =>
-                        setCraftParts({ ...craftParts, [f.k]: Math.max(0, Number(e.target.value)) })
-                      }
-                      className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
-                    />
+                    <div className="relative mt-0.5 flex items-center">
+                      <span className="absolute left-2 text-[10px] font-semibold text-stone-400 pointer-events-none select-none">
+                        R$
+                      </span>
+                      <input
+                        type="number"
+                        step="0.10"
+                        min="0"
+                        value={craftParts[f.k]}
+                        onChange={(e) =>
+                          setCraftParts({ ...craftParts, [f.k]: Math.max(0, Number(e.target.value)) })
+                        }
+                        className="w-full rounded-lg border border-stone-300 bg-white pl-7 pr-2 py-1.5 font-mono"
+                      />
+                    </div>
                   </label>
                 ))}
               </div>

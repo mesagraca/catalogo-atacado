@@ -228,6 +228,18 @@ function MegaphoneIcon({ className = "w-4 h-4" }: { className?: string }) {
  */
 function ChannelBadgeIcon({ channel, className = "w-4 h-4" }: { channel: SalesChannel | string; className?: string }) {
   const ch = typeof channel === "string" ? getChannelKey(channel) : channel;
+  if (ch === "grupo_vip") {
+    return (
+      <span
+        className={`inline-flex items-center justify-center rounded-full bg-violet-600 text-white p-0.5 flex-shrink-0 ${className}`}
+        title="Grupo VIP (Checkout Manual Tray)"
+      >
+        <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full">
+          <path d="M12 2.5l2.85 5.77 6.37.93-4.61 4.49 1.09 6.35L12 17.04l-5.7 3 1.09-6.35-4.61-4.49 6.37-.93L12 2.5z" />
+        </svg>
+      </span>
+    );
+  }
   const iconSrc =
     ch === "shopee"
       ? "/icons/shopee.png"
@@ -358,6 +370,10 @@ function TrayStoreIcon({ className = "w-4 h-4" }: { className?: string }) {
   return <ChannelBadgeIcon channel="site" className={className} />;
 }
 
+function GrupoVipIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return <ChannelBadgeIcon channel="grupo_vip" className={className} />;
+}
+
 function TikTokIcon({ className = "w-4 h-4" }: { className?: string }) {
   return <ChannelBadgeIcon channel="tiktok" className={className} />;
 }
@@ -410,6 +426,13 @@ const CHANNEL_CONFIG: Record<
     border: "border-sky-300",
     Icon: TrayStoreIcon,
   },
+  grupo_vip: {
+    label: "Grupo VIP",
+    bg: "bg-violet-50 text-violet-950 border-violet-200",
+    text: "text-violet-700",
+    border: "border-violet-300",
+    Icon: GrupoVipIcon,
+  },
   shopee: {
     label: "Shopee",
     bg: "bg-orange-50 text-orange-950 border-orange-200",
@@ -446,6 +469,7 @@ function getChannelKey(channelName: string): SalesChannel {
   if (norm.includes("shopee")) return "shopee";
   if (norm.includes("mercado")) return "mercadolivre";
   if (norm.includes("tiktok")) return "tiktok";
+  if (norm.includes("vip") || norm.includes("particular")) return "grupo_vip";
   return "site";
 }
 
@@ -550,7 +574,7 @@ export function DashboardClient() {
   const [adSortAsc, setAdSortAsc] = useState<boolean>(false);
   const [showZeroSpendDays, setShowZeroSpendDays] = useState<boolean>(true);
   const [showAdsAttributionGuide, setShowAdsAttributionGuide] = useState<boolean>(false);
-  type MonthlyChannelFilter = "all" | "shopee" | "mercado_livre" | "site" | "tiktok";
+  type MonthlyChannelFilter = "all" | "shopee" | "mercado_livre" | "site" | "grupo_vip" | "tiktok";
   type MonthlyViewMode = "grouped" | "total";
   const [monthlyViewMode, setMonthlyViewMode] = useState<MonthlyViewMode>("grouped");
   const [selectedMonthlyChannel, setSelectedMonthlyChannel] = useState<MonthlyChannelFilter>("all");
@@ -1912,7 +1936,8 @@ export function DashboardClient() {
                     className="w-full text-xs font-medium bg-stone-50 text-stone-800 border border-stone-200 rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-amber-950 cursor-pointer"
                   >
                     <option value="all">🌐 Todos os Canais</option>
-                    <option value="site">🛒 Loja Virtual (Tray)</option>
+                    <option value="site">🛒 Loja Virtual (Site)</option>
+                    <option value="grupo_vip">⭐ Grupo VIP (Particular)</option>
                     <option value="shopee">🟠 Shopee</option>
                     <option value="mercadolivre">🟡 Mercado Livre</option>
                     <option value="tiktok">⚫ TikTok Shop</option>
@@ -2662,6 +2687,7 @@ export function DashboardClient() {
                     shopee: "Shopee",
                     mercado_livre: "Mercado Livre",
                     site: "Loja Virtual",
+                    grupo_vip: "Grupo VIP",
                     tiktok: "TikTok Shop",
                   };
 
@@ -2730,6 +2756,7 @@ export function DashboardClient() {
                     { key: "shopee", label: "Shopee", activeCls: "bg-orange-600 text-white border-orange-600 shadow-xs", dotCls: "bg-white" },
                     { key: "mercado_livre", label: "Mercado Livre", activeCls: "bg-amber-400 text-stone-900 border-amber-400 font-bold shadow-xs", dotCls: "bg-stone-900" },
                     { key: "site", label: "Loja Virtual", activeCls: "bg-sky-600 text-white border-sky-600 shadow-xs", dotCls: "bg-white" },
+                    { key: "grupo_vip", label: "Grupo VIP", activeCls: "bg-violet-600 text-white border-violet-600 shadow-xs", dotCls: "bg-white" },
                     { key: "tiktok", label: "TikTok Shop", activeCls: "bg-zinc-900 text-white border-zinc-900 shadow-xs", dotCls: "bg-white" },
                   ];
 
@@ -2940,9 +2967,10 @@ export function DashboardClient() {
                                 const shopeeVal = m.by_channel.shopee || 0;
                                 const mlVal = m.by_channel.mercado_livre || 0;
                                 const siteVal = m.by_channel.site || 0;
+                                const vipVal = m.by_channel.grupo_vip || 0;
                                 const tiktokVal = m.by_channel.tiktok || 0;
 
-                                // Projeções individuais por canal em Novembro
+                                // Projeções individuais por canal no mês atual
                                 const shopeeProj = m.is_current_month && currentDay > 0 && shopeeVal > 0
                                   ? (shopeeVal / currentDay) * daysInCurrentMonth
                                   : shopeeVal;
@@ -2952,6 +2980,9 @@ export function DashboardClient() {
                                 const siteProj = m.is_current_month && currentDay > 0 && siteVal > 0
                                   ? (siteVal / currentDay) * daysInCurrentMonth
                                   : siteVal;
+                                const vipProj = m.is_current_month && currentDay > 0 && vipVal > 0
+                                  ? (vipVal / currentDay) * daysInCurrentMonth
+                                  : vipVal;
                                 const tiktokProj = m.is_current_month && currentDay > 0 && tiktokVal > 0
                                   ? (tiktokVal / currentDay) * daysInCurrentMonth
                                   : tiktokVal;
@@ -2978,7 +3009,7 @@ export function DashboardClient() {
 
                                     {/* MODO 1: BARRAS POR CANAL COM ANCORAGEM ABSOLUTA NO CHÃO E PROJEÇÃO INDIVIDUAL */}
                                     {monthlyViewMode === "grouped" && selectedMonthlyChannel === "all" ? (
-                                      <div style={{ height: `${PLOT_HEIGHT}px` }} className={`flex items-end justify-center gap-1.5 sm:gap-2 w-full px-1.5 pt-0 pb-0 rounded-t-2xl transition-colors relative z-10 ${
+                                      <div style={{ height: `${PLOT_HEIGHT}px` }} className={`flex items-end justify-center gap-1 sm:gap-1.5 w-full px-1 pt-0 pb-0 rounded-t-2xl transition-colors relative z-10 ${
                                         isHovered ? "bg-stone-100/60" : ""
                                       }`}>
                                         {/* SHOPEE */}
@@ -3128,6 +3159,55 @@ export function DashboardClient() {
                                           />
                                         </div>
 
+                                        {/* GRUPO VIP */}
+                                        <div style={{ height: `${PLOT_HEIGHT}px` }} className="w-3.5 sm:w-4 relative flex-shrink-0">
+                                          {m.is_current_month && vipProj > vipVal && (
+                                            <div
+                                              style={{ height: `${calcPx(vipProj)}px` }}
+                                              className="absolute bottom-0 inset-x-0 rounded-t-sm border border-dashed border-violet-400 bg-violet-400/15 pointer-events-none z-0"
+                                              title={`Grupo VIP Projeção: ${money(vipProj)}`}
+                                            />
+                                          )}
+                                          <div
+                                            style={{ height: `${calcPx(vipVal)}px` }}
+                                            onMouseEnter={(e) => {
+                                              e.stopPropagation();
+                                              setHoveredBarInfo({
+                                                val: vipVal,
+                                                projVal: vipProj,
+                                                channelName: "Grupo VIP",
+                                                channelKey: "grupo_vip",
+                                                monthLabel: m.label,
+                                                isCurrentMonth: !!m.is_current_month,
+                                                dailyPace: currentDay > 0 ? vipVal / currentDay : 0,
+                                                sharePct: rev > 0 ? (vipVal / rev) * 100 : 0,
+                                                borderCls: "border-violet-500",
+                                                bgCls: "bg-violet-600 text-white",
+                                              });
+                                            }}
+                                            onMouseLeave={() => setHoveredBarInfo(null)}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setPinnedBarInfo((prev) =>
+                                                prev?.channelKey === "grupo_vip" && prev?.monthLabel === m.label ? null : {
+                                                  val: vipVal,
+                                                  projVal: vipProj,
+                                                  channelName: "Grupo VIP",
+                                                  channelKey: "grupo_vip",
+                                                  monthLabel: m.label,
+                                                  isCurrentMonth: !!m.is_current_month,
+                                                  dailyPace: currentDay > 0 ? vipVal / currentDay : 0,
+                                                  sharePct: rev > 0 ? (vipVal / rev) * 100 : 0,
+                                                  borderCls: "border-violet-500",
+                                                  bgCls: "bg-violet-600 text-white",
+                                                }
+                                              );
+                                            }}
+                                            className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-violet-700 to-violet-500 rounded-t-sm shadow-2xs z-10 transition-all hover:brightness-110 cursor-pointer"
+                                            title={`Grupo VIP Real: ${money(vipVal)} (Clique para fixar régua)`}
+                                          />
+                                        </div>
+
                                         {/* TIKTOK SHOP */}
                                         <div style={{ height: `${PLOT_HEIGHT}px` }} className="w-3.5 sm:w-4 relative flex-shrink-0">
                                           {m.is_current_month && tiktokProj > tiktokVal && (
@@ -3232,6 +3312,8 @@ export function DashboardClient() {
                                               ? "bg-gradient-to-t from-amber-500 to-amber-300"
                                               : selectedMonthlyChannel === "site"
                                               ? "bg-gradient-to-t from-sky-700 to-sky-500"
+                                              : selectedMonthlyChannel === "grupo_vip"
+                                              ? "bg-gradient-to-t from-violet-700 to-violet-500"
                                               : "bg-gradient-to-t from-zinc-950 to-zinc-800"
                                           }`}
                                           title={`${m.full_label}: ${money(rev)} (Clique para fixar régua)`}
@@ -3397,6 +3479,7 @@ export function DashboardClient() {
                               <div className="space-y-1 text-[11px]">
                                 {[
                                   { key: "shopee", name: "Shopee", val: activeMonth.by_channel.shopee || 0, color: "bg-orange-500", border: "border-orange-500/50", bgHighlight: "bg-orange-950/40" },
+                                  { key: "grupo_vip", name: "Grupo VIP", val: activeMonth.by_channel.grupo_vip || 0, color: "bg-violet-500", border: "border-violet-500/50", bgHighlight: "bg-violet-950/40" },
                                   { key: "site", name: "Loja Virtual", val: activeMonth.by_channel.site || 0, color: "bg-sky-500", border: "border-sky-500/50", bgHighlight: "bg-sky-950/40" },
                                   { key: "mercado_livre", name: "Mercado Livre", val: activeMonth.by_channel.mercado_livre || 0, color: "bg-amber-400", border: "border-amber-400/50", bgHighlight: "bg-amber-950/40" },
                                   { key: "tiktok", name: "TikTok Shop", val: activeMonth.by_channel.tiktok || 0, color: "bg-stone-400", border: "border-stone-500/50", bgHighlight: "bg-stone-800/40" },
@@ -3489,9 +3572,10 @@ export function DashboardClient() {
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
                             {[
                               { label: "Shopee", val: currentMonthItem.by_channel.shopee || 0, prevVal: prevMonthItem.by_channel.shopee || 0, color: "border-orange-200 bg-orange-50/50 text-orange-950", dot: "bg-orange-600" },
+                              { label: "Grupo VIP", val: currentMonthItem.by_channel.grupo_vip || 0, prevVal: prevMonthItem.by_channel.grupo_vip || 0, color: "border-violet-200 bg-violet-50/50 text-violet-950", dot: "bg-violet-600" },
                               { label: "Loja Virtual", val: currentMonthItem.by_channel.site || 0, prevVal: prevMonthItem.by_channel.site || 0, color: "border-sky-200 bg-sky-50/50 text-sky-950", dot: "bg-sky-600" },
                               { label: "Mercado Livre", val: currentMonthItem.by_channel.mercado_livre || 0, prevVal: prevMonthItem.by_channel.mercado_livre || 0, color: "border-amber-200 bg-amber-50/50 text-amber-950", dot: "bg-amber-400" },
                               { label: "TikTok Shop", val: currentMonthItem.by_channel.tiktok || 0, prevVal: prevMonthItem.by_channel.tiktok || 0, color: "border-zinc-200 bg-zinc-50/50 text-zinc-950", dot: "bg-zinc-900" },
@@ -3543,6 +3627,10 @@ export function DashboardClient() {
                             <span>Loja Virtual</span>
                           </span>
                           <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-sm bg-violet-600 flex-shrink-0" />
+                            <span>Grupo VIP</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
                             <span className="w-2.5 h-2.5 rounded-sm bg-zinc-950 flex-shrink-0" />
                             <span>TikTok Shop</span>
                           </span>
@@ -3558,16 +3646,16 @@ export function DashboardClient() {
             )}
 
 
-            {/* Comparativo dos 4 Canais de Venda */}
+            {/* Comparativo dos 5 Canais de Venda */}
             <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
               <h2 className="text-base font-bold text-stone-900 mb-1">
                 Desempenho por Canal de Venda
               </h2>
               <p className="text-xs text-stone-500 mb-4">
-                Veja onde você mais vendeu, quanto cada canal cobrou de taxa e qual foi o mais rentável.
+                Veja onde você mais vendeu, quanto cada canal cobrou de taxa e qual foi o mais rentável (Loja Virtual e Grupo VIP separados).
               </p>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 {data?.channels.map((ch) => {
                   const cfg = CHANNEL_CONFIG[ch.channel];
                   const Icon = cfg.Icon;
@@ -3663,6 +3751,7 @@ export function DashboardClient() {
                         mercadolivre: "bg-[#FFE600]",
                         tiktok: "bg-black",
                         site: "bg-[#00A3E0]",
+                        grupo_vip: "bg-violet-600",
                       };
                       return (
                         <div
@@ -3675,7 +3764,7 @@ export function DashboardClient() {
                     })}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-3 border-t border-stone-100 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4 pt-3 border-t border-stone-100 text-xs">
                     {data.channels.map((ch) => {
                       const cfg = CHANNEL_CONFIG[ch.channel];
                       const Icon = cfg.Icon;
@@ -5368,7 +5457,7 @@ export function DashboardClient() {
                         </div>
                         <div className="text-[11px] text-stone-600 space-y-1.5 leading-relaxed">
                           <p>
-                            <strong>Atribuição Direta:</strong> Rastreamento via Meta Pixel e Conversions API (CAPI) sobre as compras finalizadas no checkout da Loja Virtual (7 dias clique / 1 dia visualização).
+                            <strong>Atribuição Direta &amp; Grupo VIP:</strong> O ROAS do Meta Ads soma o faturamento da Loja Virtual direta e das vendas do Grupo VIP (checkout Tray), pois os anúncios geram compras tanto no site quanto via WhatsApp.
                           </p>
                           <p>
                             <strong>Tráfego & Marca:</strong> Anúncios sem checkout imediato geram reconhecimento, novos seguidores, mensagens no Direct e pedidos via WhatsApp, alimentando o topo de funil da marca.
@@ -5586,11 +5675,16 @@ export function DashboardClient() {
                           const dateIso = r.date ? r.date.split(" ")[0] : "";
                           const chKey = PLATFORM_CHANNEL_MAP[r.platform];
 
-                          // Correlacionar pedidos daquele dia e canal
+                          // Correlacionar pedidos daquele dia e canal (Meta/Google Ads somam Loja Virtual + Grupo VIP)
                           const matchingOrders = (data?.recent_orders || []).filter((o) => {
                             const orderDateIso = o.date ? o.date.split(" ")[0] : "";
                             const dateMatches = orderDateIso === dateIso;
-                            const channelMatches = chKey ? o.channel === chKey : true;
+                            const channelMatches =
+                              r.platform === "meta_ads" || r.platform === "google_ads"
+                                ? o.channel === "site" || o.channel === "grupo_vip"
+                                : chKey
+                                ? o.channel === chKey
+                                : true;
                             return dateMatches && channelMatches;
                           });
 
@@ -5794,7 +5888,7 @@ export function DashboardClient() {
                                           <div className="p-3 bg-stone-50 rounded-lg border border-stone-200/60 text-stone-500 text-xs">
                                             {r.platform === "meta_ads" ? (
                                               <span>
-                                                ℹ️ Nenhum pedido direto na Loja Virtual registrado nesta data. Anúncios na Meta podem ter objetivo de reconhecimento, seguidores no Instagram ou captação de clientes via Direct/WhatsApp.
+                                                ℹ️ Nenhum pedido na Loja Virtual ou Grupo VIP registrado nesta data. Anúncios na Meta podem ter objetivo de reconhecimento, seguidores no Instagram ou captação de clientes para compras futuras.
                                               </span>
                                             ) : (
                                               <span>

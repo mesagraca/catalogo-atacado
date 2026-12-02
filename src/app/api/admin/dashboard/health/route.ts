@@ -98,6 +98,7 @@ function normalizeChannel(raw?: string): SalesChannel {
   if (norm.includes("SHOPEE")) return "shopee";
   if (norm.includes("MERCADO")) return "mercadolivre";
   if (norm.includes("TIKTOK")) return "tiktok";
+  if (norm.includes("PARTICULAR")) return "grupo_vip";
   return "site";
 }
 
@@ -280,6 +281,7 @@ export async function GET(req: Request) {
       mercadolivre: { total: 0, delayed: 0, atRisk: 0, delivered: 0, cancelled: 0 },
       tiktok: { total: 0, delayed: 0, atRisk: 0, delivered: 0, cancelled: 0 },
       site: { total: 0, delayed: 0, atRisk: 0, delivered: 0, cancelled: 0 },
+      grupo_vip: { total: 0, delayed: 0, atRisk: 0, delivered: 0, cancelled: 0 },
     };
 
     for (const item of allOrdersRaw) {
@@ -570,7 +572,7 @@ export async function GET(req: Request) {
     }
 
     // 3. Montar Resumo de Saúde por Canal
-    const channelSummaries: ChannelHealthSummary[] = (["shopee", "mercadolivre", "tiktok", "site"] as SalesChannel[]).map((ch) => {
+    const channelSummaries: ChannelHealthSummary[] = (["shopee", "mercadolivre", "tiktok", "site", "grupo_vip"] as SalesChannel[]).map((ch) => {
       const stats = channelStats[ch];
       const lateRate = stats.total > 0 ? (stats.delayed / stats.total) * 100 : 0;
       const cancellationRate = stats.total > 0 ? (stats.cancelled / stats.total) * 100 : 0;
@@ -704,6 +706,7 @@ export async function GET(req: Request) {
         mercadolivre: "Mercado Livre",
         tiktok: "TikTok Shop",
         site: "Loja Virtual (Tray)",
+        grupo_vip: "Grupo VIP (Particular)",
       };
 
       return {

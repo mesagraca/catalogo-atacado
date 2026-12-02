@@ -89,6 +89,7 @@ interface TrayCompleteOrder {
 
 const CHANNEL_LABELS: Record<SalesChannel, string> = {
   site: "Loja Virtual",
+  grupo_vip: "Grupo VIP",
   shopee: "Shopee",
   mercadolivre: "Mercado Livre",
   tiktok: "TikTok Shop",
@@ -97,7 +98,15 @@ const CHANNEL_LABELS: Record<SalesChannel, string> = {
 /**
  * Normaliza a string do ponto de venda da Tray para o identificador do canal.
  *
- * @param {string} raw - Nome original vindo do pedido
+ * @description
+ * Mapeia o campo `point_sale` da Tray Commerce para o canal canônico do dashboard:
+ * - "SHOPEE" -> "shopee"
+ * - "MERCADO LIVRE" -> "mercadolivre"
+ * - "TIKTOK SHOP" -> "tiktok"
+ * - "PARTICULAR" (pedidos manuais / Grupo VIP via checkout Tray) -> "grupo_vip"
+ * - "LOJA VIRTUAL" (ou demais padrões do site) -> "site"
+ *
+ * @param {string} [raw] - Nome original do ponto de venda vindo do pedido Tray
  * @returns {SalesChannel} Identificador canônico do canal
  * @category Dashboard
  * @since v3.0.0
@@ -107,6 +116,7 @@ function resolveSalesChannel(raw?: string): SalesChannel {
   if (norm.includes("SHOPEE")) return "shopee";
   if (norm.includes("MERCADO")) return "mercadolivre";
   if (norm.includes("TIKTOK")) return "tiktok";
+  if (norm.includes("PARTICULAR")) return "grupo_vip";
   return "site";
 }
 
@@ -250,7 +260,7 @@ function getMonthlySalesHistory(
     {
       gross_revenue: number;
       orders_count: number;
-      by_channel: { site: number; shopee: number; mercado_livre: number; tiktok: number };
+      by_channel: { site: number; grupo_vip: number; shopee: number; mercado_livre: number; tiktok: number };
     }
   >();
 
@@ -262,13 +272,15 @@ function getMonthlySalesHistory(
     const rev = Number(o.total || o.partial_total || 0);
 
     const pointSale = (o.point_sale || "").toLowerCase();
-    let channel: "site" | "shopee" | "mercado_livre" | "tiktok" = "site";
+    let channel: "site" | "grupo_vip" | "shopee" | "mercado_livre" | "tiktok" = "site";
     if (pointSale.includes("shopee")) {
       channel = "shopee";
     } else if (pointSale.includes("mercado") || pointSale.includes("ml")) {
       channel = "mercado_livre";
     } else if (pointSale.includes("tiktok")) {
       channel = "tiktok";
+    } else if (pointSale.includes("particular")) {
+      channel = "grupo_vip";
     }
 
     let item = map.get(monthKey);
@@ -276,7 +288,7 @@ function getMonthlySalesHistory(
       item = {
         gross_revenue: 0,
         orders_count: 0,
-        by_channel: { site: 0, shopee: 0, mercado_livre: 0, tiktok: 0 },
+        by_channel: { site: 0, grupo_vip: 0, shopee: 0, mercado_livre: 0, tiktok: 0 },
       };
       map.set(monthKey, item);
     }
@@ -776,6 +788,7 @@ export async function GET(request: Request) {
       }
     > = {
       site: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
+      grupo_vip: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
       shopee: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
       mercadolivre: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
       tiktok: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
@@ -1167,8 +1180,9 @@ export async function GET(request: Request) {
         const net = p.has_missing_cost ? 0 : (p.revenue - p.cost - p.commissions);
         const skuKey = (p.sku || "").toUpperCase().trim();
         const mktInfo = mktPricesMap[skuKey];
-        const channelKey = p.channel; // 'shopee' | 'mercadolivre' | 'site' | 'tiktok'
-        const channelListingPrice = mktInfo?.channels?.[channelKey];
+        const channelKey = p.channel; // 'shopee' | 'mercadolivre' | 'site' | 'grupo_vip' | 'tiktok'
+        const channelListingPrice =
+          mktInfo?.channels?.[channelKey] ?? (channelKey === "grupo_vip" ? mktInfo?.channels?.site : undefined);
         const unitAvgPrice = p.units > 0 ? p.revenue / p.units : 0;
         const resolvedBasePrice = p.base_price ?? mktInfo?.base_price;
 
@@ -1217,8 +1231,12 @@ export async function GET(request: Request) {
     const adSummaryArray: AdSpendSummary[] = activeAdPlatforms.map((p) => {
       const info = adSummaryByPlatform[p] || { spent: 0, imp: 0, clk: 0, conv: 0 };
       const chKey = platformToChannel[p];
-      const chRevenue = channelStats[chKey]?.gross || 0;
-      // ROAS atribuído rigorosamente ao faturamento do canal correspondente
+      // Meta Ads / Google Ads captam vendas tanto na Loja Virtual direta quanto no Grupo VIP (checkout Tray)
+      const chRevenue =
+        p === "meta_ads" || p === "google_ads"
+          ? (channelStats.site?.gross || 0) + (channelStats.grupo_vip?.gross || 0)
+          : channelStats[chKey]?.gross || 0;
+      // ROAS atribuído rigorosamente ao faturamento do(s) canal(is) correspondente(s)
       const platformRoas = info.spent > 0 && chRevenue > 0 ? chRevenue / info.spent : 0;
 
       return {

@@ -1,4 +1,4 @@
-export type SalesChannel = "site" | "shopee" | "mercadolivre" | "tiktok";
+export type SalesChannel = "site" | "grupo_vip" | "shopee" | "mercadolivre" | "tiktok";
 
 export type AdPlatform = "shopee_ads" | "mercado_ads" | "tiktok_ads" | "meta_ads" | "google_ads";
 
@@ -86,6 +86,7 @@ export interface MonthlySalesHistory {
   projected_revenue?: number; // Projeção do mês atual com base no ritmo diário
   by_channel: {
     site: number;
+    grupo_vip: number;
     shopee: number;
     mercado_livre: number;
     tiktok: number;
