@@ -267,10 +267,11 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   const [adminCatalogProducts, setAdminCatalogProducts] = useState<Product[]>([]);
   const pickerRef = useRef<HTMLDivElement>(null);
 
-  // Metas transparentes e independentes (Site e Marketplaces)
+  // Meta única simplificada (aplicada igualmente ao Site e aos Marketplaces por padrão)
   const [goalMode, setGoalMode] = useState<PricingGoalMode>("margin");
-  const [targetSiteMargin, setTargetSiteMargin] = useState<number>(40);
-  const [targetMarketplaceMargin, setTargetMarketplaceMargin] = useState<number>(30);
+  const [targetMargin, setTargetMargin] = useState<number>(30);
+  const [useCustomSiteMargin, setUseCustomSiteMargin] = useState<boolean>(false);
+  const [customSiteMargin, setCustomSiteMargin] = useState<number>(40);
   const [targetProfitBrl, setTargetProfitBrl] = useState<number>(25);
   const [roundingMode, setRoundingMode] = useState<RoundingMode>("90");
 
@@ -462,12 +463,14 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
 
   const totalCost = Number((Math.max(0, unitCost) * Math.max(1, kitQty)).toFixed(2));
 
+  const effectiveSiteMargin = useCustomSiteMargin ? customSiteMargin : targetMargin;
+
   const simulationInput: PricingSimulationInput = useMemo(
     () => ({
       productCost: totalCost,
       extraPackagingCost: Math.max(0, extraPackagingCost),
-      targetSiteMarginPercent: targetSiteMargin,
-      targetMarketplaceMarginPercent: targetMarketplaceMargin,
+      targetSiteMarginPercent: effectiveSiteMargin,
+      targetMarketplaceMarginPercent: targetMargin,
       targetProfitBrl,
       goalMode,
       couponPercent,
@@ -478,8 +481,8 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     [
       totalCost,
       extraPackagingCost,
-      targetSiteMargin,
-      targetMarketplaceMargin,
+      effectiveSiteMargin,
+      targetMargin,
       targetProfitBrl,
       goalMode,
       couponPercent,
@@ -612,6 +615,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
   };
 
   const hasActiveAdvanced =
+    useCustomSiteMargin ||
     couponPercent > 0 ||
     adsPercent > 0 ||
     extraPackagingCost > 0 ||
@@ -918,125 +922,98 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
           </div>
         </div>
 
-        {/* Linha 2: Metas transparentes (Site e Marketplaces) OU Preços para testar */}
+        {/* Linha 2: Meta única simplificada (aplicada igualmente no Site e Marketplaces) OU Preços para testar */}
         <div className="pt-4 border-t border-stone-100">
           {mode === "discover" ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-bold text-stone-800 inline-flex items-center gap-1.5">
-                  <span>
-                    {goalMode === "margin"
-                      ? "Defina sua margem líquida desejada por canal"
-                      : "Defina quanto de lucro limpo (R$) quer receber por venda"}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex-1 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-800 inline-flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      {goalMode === "margin"
+                        ? "Quanto de margem limpa você quer garantir?"
+                        : "Quanto de lucro limpo (R$) quer receber por venda?"}
+                    </span>
+                    <InfoTooltip
+                      align="left"
+                      text="Esta porcentagem é aplicada igualmente na Loja Virtual e nos Marketplaces. Se quiser definir uma margem exclusiva para o Site, ative em Opções Avançadas."
+                    />
+                    {goalMode === "margin" && useCustomSiteMargin && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvanced(true)}
+                        className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition cursor-pointer"
+                      >
+                        Site personalizado: {customSiteMargin}%
+                      </button>
+                    )}
                   </span>
-                  <InfoTooltip
-                    align="left"
-                    text="No Site a taxa é de apenas ~3,5%, permitindo trabalhar com margem maior (ex: 40%) e ainda assim oferecer um preço bem mais barato que nos marketplaces."
-                  />
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setGoalMode(goalMode === "margin" ? "profit" : "margin")}
-                  className="text-xs font-semibold text-amber-900 hover:underline cursor-pointer"
-                >
-                  {goalMode === "margin" ? "Prefiro definir em R$ fixo" : "Prefiro definir em % de margem"}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setGoalMode(goalMode === "margin" ? "profit" : "margin")}
+                    className="text-xs font-semibold text-amber-900 hover:underline cursor-pointer"
+                  >
+                    {goalMode === "margin" ? "Prefiro definir em R$" : "Prefiro definir em %"}
+                  </button>
+                </div>
+
+                {goalMode === "margin" ? (
+                  <div className="flex items-center gap-4">
+                    <input
+                      type="range"
+                      min="15"
+                      max="45"
+                      step="1"
+                      value={targetMargin}
+                      onChange={(e) => setTargetMargin(Number(e.target.value))}
+                      className="flex-1 accent-emerald-700 cursor-pointer"
+                    />
+                    <span className="text-lg font-extrabold text-emerald-700 font-mono w-14 text-right tabular-nums">
+                      {targetMargin}%
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="relative flex items-center">
+                      <span className="absolute left-3.5 text-xs font-bold text-emerald-700 pointer-events-none">
+                        R$
+                      </span>
+                      <input
+                        type="number"
+                        step="1"
+                        min="1"
+                        value={targetProfitBrl}
+                        onChange={(e) => setTargetProfitBrl(Math.max(0, Number(e.target.value)))}
+                        className="w-36 text-base font-extrabold font-mono bg-emerald-50/60 border border-emerald-300 rounded-xl pl-10 pr-3 py-2 text-emerald-950 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <span className="text-xs text-stone-500">
+                      limpos no bolso por venda (tanto no Site quanto no canal mais caro dos marketplaces)
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {goalMode === "margin" ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Meta Loja Virtual (Site) */}
-                  <div className="rounded-xl bg-sky-50/40 border border-sky-200/80 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-sky-950">Meta Loja Virtual (Site)</span>
-                      <div className="flex items-center gap-1">
-                        {[30, 40, 50].map((v) => (
-                          <button
-                            key={v}
-                            type="button"
-                            onClick={() => setTargetSiteMargin(v)}
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
-                              targetSiteMargin === v
-                                ? "bg-sky-700 text-white border-sky-700"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-sky-50"
-                            }`}
-                          >
-                            {v}%
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min="15"
-                        max="60"
-                        step="1"
-                        value={targetSiteMargin}
-                        onChange={(e) => setTargetSiteMargin(Number(e.target.value))}
-                        className="flex-1 accent-sky-700 cursor-pointer"
-                      />
-                      <span className="text-base font-extrabold text-sky-800 font-mono w-12 text-right">
-                        {targetSiteMargin}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Meta Marketplaces */}
-                  <div className="rounded-xl bg-emerald-50/40 border border-emerald-200/80 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-emerald-950">Meta Mínima Marketplaces</span>
-                      <div className="flex items-center gap-1">
-                        {[25, 30, 35].map((v) => (
-                          <button
-                            key={v}
-                            type="button"
-                            onClick={() => setTargetMarketplaceMargin(v)}
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
-                              targetMarketplaceMargin === v
-                                ? "bg-emerald-700 text-white border-emerald-700"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-emerald-50"
-                            }`}
-                          >
-                            {v}%
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min="15"
-                        max="45"
-                        step="1"
-                        value={targetMarketplaceMargin}
-                        onChange={(e) => setTargetMarketplaceMargin(Number(e.target.value))}
-                        className="flex-1 accent-emerald-700 cursor-pointer"
-                      />
-                      <span className="text-base font-extrabold text-emerald-800 font-mono w-12 text-right">
-                        {targetMarketplaceMargin}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3.5 text-xs font-bold text-emerald-700 pointer-events-none">
-                      R$
-                    </span>
-                    <input
-                      type="number"
-                      step="1"
-                      min="1"
-                      value={targetProfitBrl}
-                      onChange={(e) => setTargetProfitBrl(Math.max(0, Number(e.target.value)))}
-                      className="w-36 text-base font-extrabold font-mono bg-emerald-50/60 border border-emerald-300 rounded-xl pl-10 pr-3 py-2 text-emerald-950 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <span className="text-xs text-stone-500">
-                    limpos no bolso por venda (tanto no Site quanto no canal mais caro dos marketplaces)
-                  </span>
+              {goalMode === "margin" && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  {[
+                    { value: 25, label: "25% Competitivo" },
+                    { value: 30, label: "30% Ideal" },
+                    { value: 35, label: "35% Alto" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setTargetMargin(preset.value)}
+                      className={`text-xs font-bold px-3.5 py-2.5 rounded-xl border transition cursor-pointer whitespace-nowrap ${
+                        targetMargin === preset.value
+                          ? "bg-emerald-700 text-white border-emerald-700 shadow-2xs"
+                          : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
@@ -1324,7 +1301,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
               }`}
             >
-              {showAdvanced ? "▲ Ocultar Opções Avançadas" : "⚙️ Opções Avançadas (Cupom, Ads, Taxas)"}
+              {showAdvanced ? "▲ Ocultar Opções Avançadas" : "⚙️ Opções Avançadas (Site, Cupom, Ads, Taxas)"}
             </button>
 
             <button
@@ -1340,10 +1317,84 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
         {/* GAVETA RECOLHIDA DE OPÇÕES AVANÇADAS */}
         {showAdvanced && (
           <div className="pt-4 border-t border-stone-200 space-y-5">
+            {/* Margem exclusiva opcional para Loja Virtual (Site) */}
+            <div className="bg-sky-50/50 rounded-xl p-4 border border-sky-200/80 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <input
+                    id="adv-custom-site-margin"
+                    type="checkbox"
+                    checked={useCustomSiteMargin}
+                    onChange={(e) => setUseCustomSiteMargin(e.target.checked)}
+                    className="w-4 h-4 rounded-sm accent-sky-700 cursor-pointer"
+                  />
+                  <label
+                    htmlFor="adv-custom-site-margin"
+                    className="text-xs font-bold text-sky-950 cursor-pointer select-none"
+                  >
+                    Usar margem própria na Loja Virtual (Site)
+                  </label>
+                  <InfoTooltip
+                    align="left"
+                    text="Por padrão, a Loja Virtual usa a mesma margem escolhida para os Marketplaces. Ative aqui se quiser lucrar uma % diferente só no Site (como a taxa do site é menor, dá para usar 40% e ainda manter o preço abaixo dos marketplaces)."
+                  />
+                </div>
+                <p className="text-[11px] text-stone-500 pl-6">
+                  {useCustomSiteMargin
+                    ? `Ativo: o Site busca ${customSiteMargin}% de margem enquanto os Marketplaces seguem ${targetMargin}%.`
+                    : `Desativado: Site e Marketplaces seguem juntos a mesma margem (${targetMargin}%).`}
+                </p>
+              </div>
+
+              {useCustomSiteMargin && (
+                <div className="flex items-center gap-2.5 flex-wrap pl-6 md:pl-0">
+                  <div className="flex items-center gap-1">
+                    {[35, 40, 50].map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setCustomSiteMargin(v)}
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                          customSiteMargin === v
+                            ? "bg-sky-700 text-white border-sky-700"
+                            : "bg-white text-stone-600 border-stone-200 hover:bg-sky-50"
+                        }`}
+                      >
+                        {v}%
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min="10"
+                      max="65"
+                      step="1"
+                      value={customSiteMargin}
+                      onChange={(e) => setCustomSiteMargin(Number(e.target.value))}
+                      className="w-28 accent-sky-700 cursor-pointer"
+                    />
+                    <span className="text-sm font-extrabold text-sky-800 font-mono w-10 text-right tabular-nums">
+                      {customSiteMargin}%
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase text-stone-500">Cupom Loja (%)</span>
+              <div className="block">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="adv-coupon" className="text-[10px] font-bold uppercase text-stone-500">
+                    Cupom Loja (%)
+                  </label>
+                  <InfoTooltip
+                    align="left"
+                    text="Desconto promocional em cupom pago pela loja. O cálculo já compensa esse percentual no preço sugerido para proteger sua margem."
+                  />
+                </div>
                 <select
+                  id="adv-coupon"
                   value={couponPercent}
                   onChange={(e) => setCouponPercent(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 font-semibold text-stone-800"
@@ -1353,11 +1404,20 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   <option value={10}>10% OFF</option>
                   <option value={15}>15% OFF</option>
                 </select>
-              </label>
+              </div>
 
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase text-stone-500">Verba de Ads (%)</span>
+              <div className="block">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="adv-ads" className="text-[10px] font-bold uppercase text-stone-500">
+                    Verba de Ads (%)
+                  </label>
+                  <InfoTooltip
+                    align="center"
+                    text="Percentual reservado para anúncios patrocinados (Shopee Ads, Mercado Ads ou tráfego pago) calculado sobre o preço de venda."
+                  />
+                </div>
                 <select
+                  id="adv-ads"
                   value={adsPercent}
                   onChange={(e) => setAdsPercent(Number(e.target.value))}
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 font-semibold text-stone-800"
@@ -1367,11 +1427,20 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   <option value={8}>8% (Agressivo)</option>
                   <option value={12}>12% (Escala)</option>
                 </select>
-              </label>
+              </div>
 
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase text-stone-500">Frete Site (R$)</span>
+              <div className="block">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="adv-site-shipping" className="text-[10px] font-bold uppercase text-stone-500">
+                    Frete Site (R$)
+                  </label>
+                  <InfoTooltip
+                    align="center"
+                    text="Valor fixo em reais de frete subsidiado por você nas vendas da Loja Virtual (ex: campanhas de frete grátis)."
+                  />
+                </div>
                 <input
+                  id="adv-site-shipping"
                   type="number"
                   step="1"
                   min="0"
@@ -1381,11 +1450,20 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   }
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
                 />
-              </label>
+              </div>
 
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase text-stone-500">Embalagem Extra (R$)</span>
+              <div className="block">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="adv-extra-pkg" className="text-[10px] font-bold uppercase text-stone-500">
+                    Embalagem Extra (R$)
+                  </label>
+                  <InfoTooltip
+                    align="center"
+                    text="Custo adicional de caixa, papel de seda, fita ou mimo somado ao envio além do custo unitário da peça."
+                  />
+                </div>
                 <input
+                  id="adv-extra-pkg"
                   type="number"
                   step="0.50"
                   min="0"
@@ -1393,11 +1471,20 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   onChange={(e) => setExtraPackagingCost(Math.max(0, Number(e.target.value)))}
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
                 />
-              </label>
+              </div>
 
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase text-stone-500">Desconto VIP (%)</span>
+              <div className="block">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="adv-vip-discount" className="text-[10px] font-bold uppercase text-stone-500">
+                    Desconto VIP (%)
+                  </label>
+                  <InfoTooltip
+                    align="center"
+                    text="Percentual de desconto aplicado sobre o preço da Loja Virtual para definir o valor exclusivo do Grupo VIP."
+                  />
+                </div>
                 <input
+                  id="adv-vip-discount"
                   type="number"
                   step="1"
                   min="0"
@@ -1408,11 +1495,20 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   }
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-stone-900"
                 />
-              </label>
+              </div>
 
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase text-stone-500">Arredondamento</span>
+              <div className="block">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="adv-rounding" className="text-[10px] font-bold uppercase text-stone-500">
+                    Arredondamento
+                  </label>
+                  <InfoTooltip
+                    align="right"
+                    text="Define o acabamento psicológico dos centavos nos preços sugeridos (ex: terminar em ,90 para maior conversão)."
+                  />
+                </div>
                 <select
+                  id="adv-rounding"
                   value={roundingMode}
                   onChange={(e) => setRoundingMode(e.target.value as RoundingMode)}
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 font-semibold text-stone-800"
@@ -1421,13 +1517,17 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   <option value="10">Múltiplo de ,10</option>
                   <option value="exact">Centavos exatos</option>
                 </select>
-              </label>
+              </div>
             </div>
 
             <div className="bg-stone-50 rounded-xl p-4 border border-stone-200/80 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
-                  Taxas das Plataformas &amp; Imposto
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600 inline-flex items-center gap-1.5">
+                  <span>Taxas das Plataformas &amp; Imposto</span>
+                  <InfoTooltip
+                    align="left"
+                    text="Parâmetros fiscais e tarifas cobradas por cada marketplace. Já vêm preenchidos com o padrão da Mesa & Graça e podem ser ajustados se alguma taxa mudar."
+                  />
                 </span>
                 <button
                   type="button"
@@ -1436,6 +1536,9 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     setCouponPercent(0);
                     setAdsPercent(0);
                     setExtraPackagingCost(0);
+                    setUseCustomSiteMargin(false);
+                    setCustomSiteMargin(40);
+                    setRoundingMode("90");
                   }}
                   className="text-[11px] font-semibold text-amber-900 hover:underline cursor-pointer"
                 >
@@ -1443,19 +1546,37 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">Imposto (%)</span>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-tax-pct" className="text-[10px] font-semibold text-stone-500">
+                      Imposto (%)
+                    </label>
+                    <InfoTooltip
+                      align="left"
+                      text="Alíquota de imposto sobre o faturamento (ex: Simples Nacional) descontada sobre o valor da venda em todos os canais."
+                    />
+                  </div>
                   <input
+                    id="adv-tax-pct"
                     type="number"
                     step="0.5"
                     value={taxConfig.taxPercent}
                     onChange={(e) => setTaxConfig({ ...taxConfig, taxPercent: Math.max(0, Number(e.target.value)) })}
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">Shopee (%)</span>
+                </div>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-shopee-pct" className="text-[10px] font-semibold text-stone-500">
+                      Shopee (%)
+                    </label>
+                    <InfoTooltip
+                      align="left"
+                      text="Comissão percentual cobrada pela Shopee sobre o preço anunciado (inclui Programa Frete Grátis, padrão 20%)."
+                    />
+                  </div>
                   <input
+                    id="adv-shopee-pct"
                     type="number"
                     step="0.5"
                     value={taxConfig.shopeeCommissionPercent}
@@ -1464,10 +1585,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">Shopee Fixa</span>
+                </div>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-shopee-fix" className="text-[10px] font-semibold text-stone-500">
+                      Shopee Fixa
+                    </label>
+                    <InfoTooltip
+                      align="center"
+                      text="Tarifa fixa em reais cobrada pela Shopee por item vendido (padrão R$ 4,50)."
+                    />
+                  </div>
                   <input
+                    id="adv-shopee-fix"
                     type="number"
                     step="0.5"
                     value={taxConfig.shopeeFixedFee}
@@ -1476,10 +1606,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">ML (%)</span>
+                </div>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-ml-pct" className="text-[10px] font-semibold text-stone-500">
+                      ML (%)
+                    </label>
+                    <InfoTooltip
+                      align="center"
+                      text="Comissão percentual cobrada pelo Mercado Livre sobre o preço de venda (ex: 19% no anúncio Premium)."
+                    />
+                  </div>
                   <input
+                    id="adv-ml-pct"
                     type="number"
                     step="0.5"
                     value={taxConfig.mlCommissionPercent}
@@ -1488,10 +1627,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">ML Fixa &lt;79</span>
+                </div>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-ml-fix" className="text-[10px] font-semibold text-stone-500">
+                      ML Fixa &lt;79
+                    </label>
+                    <InfoTooltip
+                      align="center"
+                      text="Taxa fixa em reais cobrada pelo Mercado Livre em anúncios vendidos abaixo de R$ 79,00."
+                    />
+                  </div>
                   <input
+                    id="adv-ml-fix"
                     type="number"
                     step="0.5"
                     value={taxConfig.mlFixedFeeUnder79}
@@ -1500,10 +1648,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">ML Frete ≥79</span>
+                </div>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-ml-ship" className="text-[10px] font-semibold text-stone-500">
+                      ML Frete ≥79
+                    </label>
+                    <InfoTooltip
+                      align="right"
+                      text="Custo médio de frete grátis obrigatório descontado do vendedor no Mercado Livre quando o anúncio custa R$ 79,00 ou mais."
+                    />
+                  </div>
                   <input
+                    id="adv-ml-ship"
                     type="number"
                     step="0.5"
                     value={taxConfig.mlFreeShippingOver79}
@@ -1512,10 +1669,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-stone-500">TikTok (%)</span>
+                </div>
+                <div className="block">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="adv-tiktok-pct" className="text-[10px] font-semibold text-stone-500">
+                      TikTok (%)
+                    </label>
+                    <InfoTooltip
+                      align="right"
+                      text="Comissão percentual cobrada pelo TikTok Shop sobre o valor da venda (além da taxa fixa por pedido)."
+                    />
+                  </div>
                   <input
+                    id="adv-tiktok-pct"
                     type="number"
                     step="0.5"
                     value={taxConfig.tiktokCommissionPercent}
@@ -1524,14 +1690,18 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono"
                   />
-                </label>
+                </div>
               </div>
             </div>
 
             <div className="bg-stone-50 rounded-xl p-4 border border-stone-200/80 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
-                  🧵 Somar Custo de Confecção (Peça Nova)
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600 inline-flex items-center gap-1.5">
+                  <span>🧵 Somar Custo de Confecção (Peça Nova)</span>
+                  <InfoTooltip
+                    align="left"
+                    text="Calculadora auxiliar para descobrir o custo de produção de uma peça nova somando insumos e costura. Clique em 'Usar como custo' para preencher o campo principal."
+                  />
                 </span>
                 <button
                   type="button"
