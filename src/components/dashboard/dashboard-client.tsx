@@ -95,6 +95,15 @@ function PlusIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+function DollarSignIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <line x1="12" y1="2" x2="12" y2="22" />
+      <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+    </svg>
+  );
+}
+
 function RefreshIcon({ loading, className = "w-4 h-4" }: { loading?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`${loading ? "animate-spin" : ""} ${className}`}>
@@ -2335,7 +2344,7 @@ export function DashboardClient() {
                 : "border-transparent text-stone-500 hover:text-stone-800"
             }`}
           >
-            <TagIcon className="w-4 h-4 flex-shrink-0 text-amber-700" />
+            <DollarSignIcon className="w-4 h-4 flex-shrink-0 text-amber-700" />
             <span>Precificação</span>
           </button>
         </nav>
@@ -5929,6 +5938,7 @@ export function DashboardClient() {
                 ? data.all_time_products
                 : data?.products || []
             }
+            recentOrders={data?.recent_orders || []}
           />
         )}
       </main>

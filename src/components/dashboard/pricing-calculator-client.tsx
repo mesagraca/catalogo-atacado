@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import marketplacePricesRaw from "@/data/marketplace_prices.json";
 import { SHEET_COSTS_CATALOG, resolveExactProductCostDetails } from "@/lib/sheet-costs";
 import {
   DEFAULT_PRICING_TAX_CONFIG,
+  evaluateChannelPrice,
   runOmnichannelSimulation,
   type ChannelSimulationResult,
   type MarginHealthZone,
@@ -14,7 +16,28 @@ import {
   type RoundingMode,
 } from "@/lib/pricing-simulator";
 import type { Product } from "@/types/catalog";
-import type { ProductProfitSummary } from "@/types/dashboard";
+import type { DashboardResponse, ProductProfitSummary } from "@/types/dashboard";
+
+interface MarketplacePriceEntry {
+  sku: string;
+  name?: string;
+  base_price?: number;
+  channels?: {
+    site?: number;
+    shopee?: number;
+    mercadolivre?: number;
+    tiktok?: number;
+  };
+}
+
+interface ChannelCurrentPrices {
+  site?: number;
+  shopee?: number;
+  mercadolivre?: number;
+  tiktok?: number;
+}
+
+const MARKETPLACE_PRICES_MAP = marketplacePricesRaw as Record<string, MarketplacePriceEntry>;
 
 const money = (v?: number | null) =>
   v == null
@@ -37,6 +60,24 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+function stripKitSuffix(normalizedName: string): string {
+  return normalizedName
+    .replace(/\bKIT\s*\d+\s*(UN|UNIDADES|PCS|PECAS)?\b/g, "")
+    .replace(/\b\d+\s*(UN|UNIDADES|PCS|PECAS)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function detectKitQtyFromText(text?: string | null): number | null {
+  if (!text) return null;
+  const norm = normalizeText(text);
+  const kitMatch = norm.match(/\bKIT\s*(?:COM\s*)?(\d+)\b/) || norm.match(/\b(\d+)\s*(?:UN|UNIDADES|PCS|PECAS)\b/);
+  if (!kitMatch) return null;
+  const n = Number(kitMatch[1]);
+  if (n >= 2 && n <= 12) return n;
+  return null;
+}
+
 type SimulatorMode = "discover" | "reverse";
 type PickerTab = "catalog" | "factory";
 
@@ -47,15 +88,16 @@ interface VisualCatalogItem {
   collection: string;
   imageUrl: string | null;
   unitCost: number;
-  sitePrice?: number;
-  channelAvgPrice?: number;
-  channelName?: string;
+  refKitQty: number;
+  currentPrices: ChannelCurrentPrices;
   unitsSold: number;
 }
 
 interface PricingCalculatorClientProps {
   /** Lista consolidada de produtos já carregados pelo dashboard para importação rápida */
   catalogProducts: ProductProfitSummary[];
+  /** Pedidos recentes do dashboard para enriquecer preços reais vendidos por canal (ex: TikTok) */
+  recentOrders?: DashboardResponse["recent_orders"];
 }
 
 function getHealthBadge(health: MarginHealthZone): { cls: string; dot: string; label: string } {
@@ -248,7 +290,10 @@ function CompositionBar({ result }: { result: ChannelSimulationResult }) {
  * @since v3.8.0
  * @category Dashboard
  */
-export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorClientProps) {
+export function PricingCalculatorClient({
+  catalogProducts,
+  recentOrders = [],
+}: PricingCalculatorClientProps) {
   const [mode, setMode] = useState<SimulatorMode>("discover");
 
   // Entrada essencial
@@ -296,11 +341,10 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     embalagem: 1.5,
   });
 
-  // Referência de preço atual quando selecionado do catálogo
+  // Referência de preços atuais por canal quando selecionado um produto existente do catálogo
   const [currentRefPrice, setCurrentRefPrice] = useState<{
-    site?: number;
-    avg?: number;
-    channel?: string;
+    prices: ChannelCurrentPrices;
+    refKitQty: number;
   } | null>(null);
   const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
 
@@ -341,28 +385,107 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     };
   }, [pickerOpen]);
 
-  // Consolida todos os produtos (catálogo admin + histórico vendido) com foto real e custo
+  // Índices de preços atuais por canal (marketplace_prices.json + pedidos reais recentes)
+  const channelPriceLookup = useMemo(() => {
+    const bySku = new Map<string, { prices: ChannelCurrentPrices; mktName?: string }>();
+    const byCleanName = new Map<string, { prices: ChannelCurrentPrices; mktName?: string }>();
+
+    for (const [rawSku, entry] of Object.entries(MARKETPLACE_PRICES_MAP)) {
+      const skuKey = rawSku.toUpperCase().trim();
+      const prices: ChannelCurrentPrices = {
+        site: entry.channels?.site ?? entry.base_price,
+        shopee: entry.channels?.shopee,
+        mercadolivre: entry.channels?.mercadolivre,
+        tiktok: entry.channels?.tiktok,
+      };
+      const record = { prices, mktName: entry.name };
+      if (skuKey) bySku.set(skuKey, record);
+      if (entry.name) {
+        const clean = stripKitSuffix(normalizeText(entry.name));
+        if (clean && !byCleanName.has(clean)) {
+          byCleanName.set(clean, record);
+        }
+      }
+    }
+
+    // Enriquece com preços reais vendidos recentemente (útil principalmente para TikTok Shop e lançamentos)
+    for (const order of recentOrders) {
+      if ((order.status || "").toUpperCase().includes("CANCELADO")) continue;
+      if (order.channel === "grupo_vip") continue;
+      const chKey: keyof ChannelCurrentPrices = order.channel;
+      for (const item of order.items || []) {
+        const itemPrice = Number(item.price || 0);
+        if (itemPrice <= 0) continue;
+        const skuKey = (item.sku || "").toUpperCase().trim();
+        const cleanName = stripKitSuffix(normalizeText(item.name || ""));
+
+        if (skuKey) {
+          const cur = bySku.get(skuKey) || { prices: {}, mktName: item.name };
+          if (!cur.prices[chKey]) {
+            cur.prices = { ...cur.prices, [chKey]: itemPrice };
+          }
+          bySku.set(skuKey, cur);
+        }
+        if (cleanName) {
+          const cur = byCleanName.get(cleanName) || { prices: {}, mktName: item.name };
+          if (!cur.prices[chKey]) {
+            cur.prices = { ...cur.prices, [chKey]: itemPrice };
+          }
+          byCleanName.set(cleanName, cur);
+        }
+      }
+    }
+
+    return { bySku, byCleanName };
+  }, [recentOrders]);
+
+  // Consolida todos os produtos (catálogo admin + histórico vendido) com foto real, custo unitário e preços atuais por canal
   const visualCatalogItems = useMemo<VisualCatalogItem[]>(() => {
     const map = new Map<string, VisualCatalogItem>();
+
+    const lookupPrices = (sku: string, name: string) => {
+      const skuKey = sku.toUpperCase().trim();
+      const bySkuHit = skuKey ? channelPriceLookup.bySku.get(skuKey) : undefined;
+      if (bySkuHit) return bySkuHit;
+      const cleanName = stripKitSuffix(normalizeText(name));
+      return cleanName ? channelPriceLookup.byCleanName.get(cleanName) : undefined;
+    };
 
     for (const p of adminCatalogProducts) {
       const cleanName = (p.name || "").replace(/<br\s*\/?>/gi, " - ").trim();
       const key = (p.sku || p.id || cleanName).toUpperCase();
       const img = p.image_url || p.editorial_image_url || p.gallery_urls?.[0] || null;
+      const mktHit = lookupPrices(p.sku || "", cleanName);
+      const nameKitQty = detectKitQtyFromText(cleanName);
+      const mktKitQty = detectKitQtyFromText(mktHit?.mktName);
+      const refKitQty = nameKitQty || mktKitQty || (p.kit_quantity && p.kit_quantity > 1 ? p.kit_quantity : 1);
+
       const costInfo = resolveExactProductCostDetails(
         cleanName,
         p.sku || "",
         0,
         Number(p.retail_price || 0),
       );
+      const rawCost = Number((costInfo.cost || 0).toFixed(2));
+      // Se o nome já especificava Kit N, o resolvedor já retornou o custo do kit completo -> normaliza para custo por peça
+      const unitCost = nameKitQty && nameKitQty > 1 ? Number((rawCost / nameKitQty).toFixed(2)) : rawCost;
+
+      const currentPrices: ChannelCurrentPrices = {
+        site: mktHit?.prices.site ?? (p.retail_price != null && Number(p.retail_price) > 0 ? Number(p.retail_price) : undefined),
+        shopee: mktHit?.prices.shopee,
+        mercadolivre: mktHit?.prices.mercadolivre,
+        tiktok: mktHit?.prices.tiktok,
+      };
+
       map.set(key, {
         id: p.id,
         name: cleanName,
         sku: p.sku || "",
         collection: p.collection || p.category || "",
         imageUrl: img,
-        unitCost: Number((costInfo.cost || 0).toFixed(2)),
-        sitePrice: p.retail_price != null ? Number(p.retail_price) : undefined,
+        unitCost,
+        refKitQty,
+        currentPrices,
         unitsSold: 0,
       });
     }
@@ -370,32 +493,58 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     for (const p of catalogProducts) {
       const cleanName = (p.name || "").replace(/<br\s*\/?>/gi, " - ").trim();
       const key = (p.sku || String(p.product_id)).toUpperCase();
-      const soldUnitCost =
+      const soldTotalCost =
         p.units_sold > 0 && p.total_cost > 0
           ? Number((p.total_cost / p.units_sold).toFixed(2))
           : 0;
+      const mktHit = lookupPrices(p.sku || "", cleanName);
+      const nameKitQty = detectKitQtyFromText(cleanName) || detectKitQtyFromText(mktHit?.mktName) || 1;
+      const soldPerPieceCost =
+        soldTotalCost > 0 && nameKitQty > 1
+          ? Number((soldTotalCost / nameKitQty).toFixed(2))
+          : soldTotalCost;
+
       const existing = map.get(key);
 
       if (existing) {
         existing.unitsSold += p.units_sold;
         if (!existing.imageUrl && p.image_url) existing.imageUrl = p.image_url;
-        if (soldUnitCost > 0) existing.unitCost = soldUnitCost;
-        if (p.base_price && !existing.sitePrice) existing.sitePrice = p.base_price;
-        if (p.unit_avg_price) {
-          existing.channelAvgPrice = p.unit_avg_price;
-          existing.channelName = p.main_channel;
+        if (soldPerPieceCost > 0 && existing.unitCost <= 0) existing.unitCost = soldPerPieceCost;
+        if (!existing.currentPrices.site && p.base_price && p.base_price > 0) {
+          existing.currentPrices.site = p.base_price;
+        }
+        if (mktHit?.prices.shopee && !existing.currentPrices.shopee) {
+          existing.currentPrices.shopee = mktHit.prices.shopee;
+        }
+        if (mktHit?.prices.mercadolivre && !existing.currentPrices.mercadolivre) {
+          existing.currentPrices.mercadolivre = mktHit.prices.mercadolivre;
+        }
+        if (mktHit?.prices.tiktok && !existing.currentPrices.tiktok) {
+          existing.currentPrices.tiktok = mktHit.prices.tiktok;
         }
       } else {
+        const currentPrices: ChannelCurrentPrices = {
+          site: mktHit?.prices.site ?? (p.base_price && p.base_price > 0 ? p.base_price : undefined),
+          shopee: mktHit?.prices.shopee,
+          mercadolivre: mktHit?.prices.mercadolivre,
+          tiktok: mktHit?.prices.tiktok,
+        };
+        const mainChNorm = (p.main_channel || "").toLowerCase();
+        if (p.channel_listing_price && p.channel_listing_price > 0) {
+          if (mainChNorm.includes("shopee") && !currentPrices.shopee) currentPrices.shopee = p.channel_listing_price;
+          if (mainChNorm.includes("mercado") && !currentPrices.mercadolivre) currentPrices.mercadolivre = p.channel_listing_price;
+          if (mainChNorm.includes("tiktok") && !currentPrices.tiktok) currentPrices.tiktok = p.channel_listing_price;
+        }
+
         map.set(key, {
           id: String(p.product_id),
           name: cleanName,
           sku: p.sku || "",
           collection: p.main_channel || "",
           imageUrl: p.image_url || null,
-          unitCost: soldUnitCost,
-          sitePrice: p.base_price,
-          channelAvgPrice: p.unit_avg_price,
-          channelName: p.main_channel,
+          unitCost: soldPerPieceCost,
+          refKitQty: nameKitQty,
+          currentPrices,
           unitsSold: p.units_sold,
         });
       }
@@ -408,7 +557,7 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
       if (b.unitsSold !== a.unitsSold) return b.unitsSold - a.unitsSold;
       return a.name.localeCompare(b.name);
     });
-  }, [adminCatalogProducts, catalogProducts]);
+  }, [adminCatalogProducts, catalogProducts, channelPriceLookup]);
 
   // Associa automaticamente fotos reais às 27 coleções da fábrica
   const collectionKeys = useMemo(() => Object.keys(SHEET_COSTS_CATALOG).sort(), []);
@@ -519,6 +668,53 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
 
   const siteSavingsVsMkt = Number((unified.unifiedPrice - siteResult.suggestedPrice).toFixed(2));
   const siteBadge = getHealthBadge(siteResult.health);
+
+  const isRefKitAligned = Boolean(currentRefPrice && currentRefPrice.refKitQty === kitQty);
+  const siteTodayPrice = currentRefPrice?.prices.site;
+  const siteTodayEval = useMemo(() => {
+    if (!isRefKitAligned || !siteTodayPrice || siteTodayPrice <= 0) return null;
+    return evaluateChannelPrice("site", siteTodayPrice, simulationInput);
+  }, [isRefKitAligned, siteTodayPrice, simulationInput]);
+
+  const marketplaceTodayEvals = useMemo(() => {
+    const out: Partial<Record<"shopee" | "mercadolivre" | "tiktok", { price: number; eval: ChannelSimulationResult }>> = {};
+    if (!isRefKitAligned || !currentRefPrice) return out;
+    for (const ch of ["shopee", "mercadolivre", "tiktok"] as const) {
+      const p = currentRefPrice.prices[ch];
+      if (p && p > 0) {
+        out[ch] = {
+          price: p,
+          eval: evaluateChannelPrice(ch, p, simulationInput),
+        };
+      }
+    }
+    return out;
+  }, [isRefKitAligned, currentRefPrice, simulationInput]);
+
+  const hasAnyMarketplaceRefPrice = Boolean(
+    currentRefPrice?.prices.shopee ||
+      currentRefPrice?.prices.mercadolivre ||
+      currentRefPrice?.prices.tiktok,
+  );
+
+  const handleTestCurrentPrices = () => {
+    if (!currentRefPrice) return;
+    if (currentRefPrice.prices.site && currentRefPrice.prices.site > 0) {
+      setTestSitePrice(Number(currentRefPrice.prices.site.toFixed(2)));
+    } else {
+      setTestSitePrice(siteResult.suggestedPrice);
+    }
+    const mktRef =
+      currentRefPrice.prices.shopee ||
+      currentRefPrice.prices.mercadolivre ||
+      currentRefPrice.prices.tiktok;
+    if (mktRef && mktRef > 0) {
+      setTestMarketplacePrice(Number(mktRef.toFixed(2)));
+    } else {
+      setTestMarketplacePrice(unified.unifiedPrice);
+    }
+    setMode("reverse");
+  };
   const craftSum = Number(
     (
       craftParts.tecido +
@@ -537,15 +733,32 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
     setItemLabel(item.name);
     setSelectedImageUrl(item.imageUrl);
     setUnitCost(item.unitCost);
-    setKitQty(1);
-    setCurrentRefPrice({
-      site: item.sitePrice,
-      avg: item.channelAvgPrice,
-      channel: item.channelName,
-    });
-    if (item.sitePrice && item.sitePrice > 0) setTestSitePrice(Number(item.sitePrice.toFixed(2)));
-    if (item.channelAvgPrice && item.channelAvgPrice > 0) {
-      setTestMarketplacePrice(Number(item.channelAvgPrice.toFixed(2)));
+    setKitQty(item.refKitQty);
+
+    const hasAnyPrice = Boolean(
+      item.currentPrices.site ||
+        item.currentPrices.shopee ||
+        item.currentPrices.mercadolivre ||
+        item.currentPrices.tiktok,
+    );
+    setCurrentRefPrice(
+      hasAnyPrice
+        ? {
+            prices: item.currentPrices,
+            refKitQty: item.refKitQty,
+          }
+        : null,
+    );
+
+    if (item.currentPrices.site && item.currentPrices.site > 0) {
+      setTestSitePrice(Number(item.currentPrices.site.toFixed(2)));
+    }
+    const mktRef =
+      item.currentPrices.shopee ||
+      item.currentPrices.mercadolivre ||
+      item.currentPrices.tiktok;
+    if (mktRef && mktRef > 0) {
+      setTestMarketplacePrice(Number(mktRef.toFixed(2)));
     }
     setPickerOpen(false);
   };
@@ -787,9 +1000,19 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                               </div>
                               <div className="text-[10px] text-stone-500 mt-0.5 flex items-center gap-2 flex-wrap">
                                 {item.sku && <span className="font-mono">{item.sku}</span>}
-                                {item.sitePrice ? (
+                                {item.refKitQty > 1 && (
+                                  <span className="bg-stone-100 text-stone-700 font-semibold px-1.5 py-0.2 rounded">
+                                    Kit {item.refKitQty}
+                                  </span>
+                                )}
+                                {item.currentPrices.site ? (
                                   <span className="text-sky-700 font-semibold">
-                                    Site: {money(item.sitePrice)}
+                                    Site: {money(item.currentPrices.site)}
+                                  </span>
+                                ) : null}
+                                {item.currentPrices.shopee ? (
+                                  <span className="text-orange-700 font-semibold">
+                                    Shopee: {money(item.currentPrices.shopee)}
                                   </span>
                                 ) : null}
                               </div>
@@ -1121,15 +1344,100 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                     ✨ {money(siteSavingsVsMkt)} mais barato que nos marketplaces
                   </span>
                 )}
-                {currentRefPrice?.site && (
-                  <span className="text-[11px] text-stone-500 font-medium">
-                    Site hoje: <strong className="text-stone-800">{money(currentRefPrice.site)}</strong>
-                  </span>
-                )}
               </div>
             </div>
 
             <CompositionBar result={siteResult} />
+
+            {/* Comparativo Hoje vs Ideal — Loja Virtual */}
+            {mode === "discover" && siteTodayPrice && siteTodayPrice > 0 && (
+              isRefKitAligned && siteTodayEval ? (
+                (() => {
+                  const diff = Number((siteTodayPrice - siteResult.suggestedPrice).toFixed(2));
+                  const isLoss = siteTodayEval.netProfit < 0;
+                  const meetsGoal =
+                    goalMode === "margin"
+                      ? siteTodayEval.netMarginPercent >= effectiveSiteMargin - 0.5
+                      : siteTodayEval.netProfit >= targetProfitBrl - 0.5;
+                  return (
+                    <div
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1.5 ${
+                        isLoss
+                          ? "bg-rose-50/70 border-rose-200"
+                          : meetsGoal
+                          ? "bg-emerald-50/50 border-emerald-200/80"
+                          : "bg-amber-50/60 border-amber-200"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-600 inline-flex items-center gap-1">
+                          <span>Comparativo: Hoje no Site vs. Ideal</span>
+                          <InfoTooltip
+                            align="left"
+                            text="Compara o preço cadastrado hoje na sua loja com o preço sugerido acima, usando as mesmas taxas e custos."
+                          />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleTestCurrentPrices}
+                          className="text-[11px] font-semibold text-amber-900 hover:underline cursor-pointer"
+                        >
+                          Testar preço atual →
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-baseline gap-2 flex-wrap tabular-nums">
+                          <span className="text-stone-600">
+                            Hoje: <strong className="text-stone-900 text-sm">{money(siteTodayPrice)}</strong>
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              isLoss ? "text-rose-700" : "text-stone-600"
+                            }`}
+                          >
+                            {isLoss ? "prejuízo" : "lucro"}{" "}
+                            <strong>{money(siteTodayEval.netProfit)}</strong> ({pct(siteTodayEval.netMarginPercent)})
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                            isLoss
+                              ? "bg-rose-100 text-rose-800 border-rose-300"
+                              : meetsGoal
+                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                              : "bg-amber-100 text-amber-900 border-amber-300"
+                          }`}
+                        >
+                          {isLoss
+                            ? "🚨 Prejuízo hoje"
+                            : meetsGoal
+                            ? diff > 0.5
+                              ? `✓ +${money(diff)} acima`
+                              : "✓ Na meta"
+                            : `↑ Subir +${money(Math.abs(diff))}`}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="rounded-xl border border-stone-200 bg-stone-50/80 px-3.5 py-2 text-[11px] text-stone-600 flex items-center justify-between gap-2 flex-wrap">
+                  <span>
+                    Anúncio atual no Site ({currentRefPrice?.refKitQty === 1 ? "1 un" : `Kit ${currentRefPrice?.refKitQty}`}):{" "}
+                    <strong className="text-stone-900">{money(siteTodayPrice)}</strong>
+                  </span>
+                  {currentRefPrice && (
+                    <button
+                      type="button"
+                      onClick={() => setKitQty(currentRefPrice.refKitQty)}
+                      className="text-[11px] font-semibold text-amber-900 hover:underline cursor-pointer"
+                    >
+                      Voltar p/ {currentRefPrice.refKitQty === 1 ? "1 un" : `Kit ${currentRefPrice.refKitQty}`} e comparar
+                    </button>
+                  )}
+                </div>
+              )
+            )}
           </div>
 
           <div className="pt-4 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500 flex-wrap">
@@ -1184,18 +1492,38 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                   </span>
                 )}
               </div>
-              {currentRefPrice?.avg && (
-                <p className="text-[11px] text-amber-800 font-medium mt-1">
-                  Média praticada ({currentRefPrice.channel}): <strong>{money(currentRefPrice.avg)}</strong>
+              {mode === "discover" && hasAnyMarketplaceRefPrice && !isRefKitAligned && currentRefPrice && (
+                <p className="text-[11px] text-stone-500 mt-1.5 flex items-center gap-2 flex-wrap">
+                  <span>
+                    Comparativo atual oculto (anúncio cadastrado é{" "}
+                    <strong>{currentRefPrice.refKitQty === 1 ? "1 un" : `Kit ${currentRefPrice.refKitQty}`}</strong>).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setKitQty(currentRefPrice.refKitQty)}
+                    className="font-semibold text-amber-900 hover:underline cursor-pointer"
+                  >
+                    Comparar no {currentRefPrice.refKitQty === 1 ? "1 un" : `Kit ${currentRefPrice.refKitQty}`}
+                  </button>
                 </p>
               )}
             </div>
 
-            {/* 3 linhas visuais com ícones oficiais */}
+            {/* 3 linhas visuais com ícones oficiais + Comparativo Hoje vs Ideal por canal */}
             <div className="space-y-2.5 pt-1">
               {unified.results.map((r) => {
                 const badge = getHealthBadge(r.health);
                 const barWidth = Math.max(4, Math.min(100, Math.max(0, r.netMarginPercent) * 1.8));
+                const mktCh = r.channel as "shopee" | "mercadolivre" | "tiktok";
+                const todayInfo = mode === "discover" ? marketplaceTodayEvals[mktCh] : undefined;
+                const todayDiff = todayInfo ? Number((todayInfo.price - unified.unifiedPrice).toFixed(2)) : 0;
+                const todayIsLoss = todayInfo ? todayInfo.eval.netProfit < 0 : false;
+                const todayMeetsGoal = todayInfo
+                  ? goalMode === "margin"
+                    ? todayInfo.eval.netMarginPercent >= targetMargin - 0.5
+                    : todayInfo.eval.netProfit >= targetProfitBrl - 0.5
+                  : false;
+
                 return (
                   <div
                     key={r.channel}
@@ -1234,6 +1562,35 @@ export function PricingCalculatorClient({ catalogProducts }: PricingCalculatorCl
                         className={`h-full rounded-full transition-all duration-300 ${badge.dot}`}
                       />
                     </div>
+                    {todayInfo && (
+                      <div className="pt-1.5 mt-1 border-t border-stone-200/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                        <span className="text-stone-600 tabular-nums">
+                          Hoje:{" "}
+                          <strong className="text-stone-900">{money(todayInfo.price)}</strong>{" "}
+                          <span className={todayIsLoss ? "text-rose-700 font-bold" : "text-stone-500"}>
+                            ({todayIsLoss ? "prejuízo " : "lucro "}
+                            {money(todayInfo.eval.netProfit)} · {pct(todayInfo.eval.netMarginPercent)})
+                          </span>
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                            todayIsLoss
+                              ? "bg-rose-100 text-rose-800 border-rose-300"
+                              : todayMeetsGoal
+                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                              : "bg-amber-100 text-amber-900 border-amber-300"
+                          }`}
+                        >
+                          {todayIsLoss
+                            ? `🚨 Prejuízo · Subir +${money(Math.abs(todayDiff))}`
+                            : todayMeetsGoal
+                            ? todayDiff > 0.5
+                              ? `✓ Na meta (+${money(todayDiff)})`
+                              : "✓ Na meta"
+                            : `↑ Subir +${money(Math.abs(todayDiff))}`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
