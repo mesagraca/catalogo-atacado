@@ -13,16 +13,20 @@ import type {
   AdSpendRecord,
 } from "@/types/dashboard";
 
-const money = (v?: number | null) =>
-  v == null
-    ? "R$ 0,00"
-    : new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-      }).format(v);
+const money = (v?: number | null) => {
+  if (v == null || !Number.isFinite(v)) return "R$ 0,00";
+  const normalized = Math.abs(v) < 0.005 ? 0 : v;
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(normalized);
+};
 
-const percent = (v?: number | null) =>
-  v == null ? "0,0%" : `${v.toFixed(1).replace(".", ",")}%`;
+const percent = (v?: number | null) => {
+  if (v == null || !Number.isFinite(v)) return "0,0%";
+  const normalized = Math.abs(v) < 0.05 ? 0 : v;
+  return `${normalized.toFixed(1).replace(".", ",")}%`;
+};
 
 function ShieldCheckIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -1112,11 +1116,22 @@ export function DashboardClient() {
                                   const unitPieceCost = orderPiecesCount > 0 ? (o.cost_amount || 0) / orderPiecesCount : unitCost;
                                   const unitProfit = totalUnits > 0 ? (o.net_profit || 0) / totalUnits : 0;
                                   const unitPieceProfit = orderPiecesCount > 0 ? (o.net_profit || 0) / orderPiecesCount : unitProfit;
-                                  const baseForPct = (o.products_subtotal ?? 0) > 0 ? o.products_subtotal! : (o.total || 0);
+                                  const isDirectStore = o.channel === "site" || o.channel === "grupo_vip";
+                                  const grossProductsBase = (o.products_subtotal ?? 0) > 0 ? o.products_subtotal! : (o.total || 0);
+                                  const commercialDiscount = isDirectStore ? Math.max(0, o.discount_value || 0) : 0;
+                                  const baseForPct = Math.max(0, grossProductsBase - commercialDiscount);
 
                                   // Regra Mercado Livre: Se o valor dos produtos for >= 79, o frete é obrigatório grátis para o comprador e custeado pelo vendedor (Mesa & Graça)
-                                  const isMLFreeShippingSeller = isML && ((o.products_subtotal || o.total) >= 79) && ((o.shipment_value || 0) > 0 || (o.discount_value || 0) > 0);
-                                  const shippingSellerCost = isMLFreeShippingSeller ? (o.shipment_value || o.discount_value || 0) : 0;
+                                  const isMLFreeShippingSeller =
+                                    o.seller_shipping_cost != null
+                                      ? o.seller_shipping_cost > 0
+                                      : isML && ((o.products_subtotal || o.total) >= 79) && ((o.shipment_value || 0) > 0 || (o.discount_value || 0) > 0);
+                                  const shippingSellerCost =
+                                    o.seller_shipping_cost != null
+                                      ? o.seller_shipping_cost
+                                      : isMLFreeShippingSeller
+                                      ? (o.shipment_value || o.discount_value || 0)
+                                      : 0;
 
                                   // Decomposição Shopee oficial (18,60% comissão líquida + 1,40% taxa de transação + R$ 4,50 fixa por item)
                                   const shopeeCommLiquid = isShopee ? baseForPct * 0.186 : (o.commission_percentage_amount ?? ((o.commission_amount || 0) - (o.commission_fixed_fee || 0)));
@@ -1558,7 +1573,8 @@ export function DashboardClient() {
                                             : o.total > 0
                                             ? (o.net_profit / o.total) * 100
                                             : 0;
-                                        const isNeg = o.net_profit < 0 || marginPct < 0;
+                                        const safeNetProfit = Math.abs(o.net_profit || 0) < 0.005 ? 0 : (o.net_profit || 0);
+                                        const isNeg = safeNetProfit < 0 || marginPct < -0.05;
                                         const marginBadgeClass = isNeg
                                           ? "bg-rose-100 text-rose-900 border-rose-300"
                                           : marginPct >= 30

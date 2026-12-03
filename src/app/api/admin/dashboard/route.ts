@@ -15,6 +15,11 @@ import {
   resolveExactProductCostDetails,
   isOwnProductionTextile,
 } from "@/lib/sheet-costs";
+import {
+  normalizeNearZero,
+  resolveCommercialDiscountAmount,
+  resolveSellerCommercialDiscountRatio,
+} from "@/lib/order-financials";
 import type {
   SalesChannel,
   DashboardResponse,
@@ -389,10 +394,11 @@ async function getAllTimeProducts(
       const channel = resolveSalesChannel(order.point_sale);
       const productsSubtotal = Number(order.partial_total || 0);
       const discountValue = Number(order.discount || 0);
-      const discountRatio =
-        productsSubtotal > 0 && discountValue > 0
-          ? Math.max(0, (productsSubtotal - discountValue) / productsSubtotal)
-          : 1;
+      const discountRatio = resolveSellerCommercialDiscountRatio(
+        channel,
+        productsSubtotal,
+        discountValue,
+      );
 
       for (const item of order.ProductsSold || []) {
         const s = item.ProductsSold;
@@ -848,11 +854,13 @@ export async function GET(request: Request) {
       const shipmentValue = Number(order.shipment_value || 0);
       const discountValue = Number(order.discount || 0);
 
-      // Fator de ajuste caso haja cupom ou desconto no pedido
-      const discountRatio =
-        productsSubtotal > 0 && discountValue > 0
-          ? Math.max(0, (productsSubtotal - discountValue) / productsSubtotal)
-          : 1;
+      // Fator de ajuste apenas para desconto comercial real suportado pela loja (Site e Grupo VIP).
+      // Em marketplaces (Shopee, ML e TikTok), `discount` na Tray registra frete grátis / cupons da plataforma.
+      const discountRatio = resolveSellerCommercialDiscountRatio(
+        channel,
+        productsSubtotal,
+        discountValue,
+      );
 
       let orderRevenue = 0;
       let orderCmv = 0;
@@ -1035,7 +1043,9 @@ export async function GET(request: Request) {
       const sellerShippingCost = isMLFreeShippingSeller ? (shipmentValue || discountValue || 0) : 0;
       const thirdPartyShipping = shipmentValue > sellerShippingCost ? shipmentValue - sellerShippingCost : 0;
 
-      const orderNetProfit = orderEffectiveTotal - orderCmv - orderTotalCommission - sellerShippingCost;
+      const orderNetProfit = normalizeNearZero(
+        orderEffectiveTotal - orderCmv - orderTotalCommission - sellerShippingCost,
+      );
       const orderCustomerPaid = Number(order.total || (orderEffectiveTotal + shipmentValue));
 
       channelStats[channel].count += 1;
@@ -1070,12 +1080,14 @@ export async function GET(request: Request) {
         dailyMap.set(orderDateKey, dayEntry);
       }
 
-      const orderNetMarginPercent =
-        orderEffectiveTotal > 0 ? (orderNetProfit / orderEffectiveTotal) * 100 : 0;
+      const orderNetMarginPercent = normalizeNearZero(
+        orderEffectiveTotal > 0 ? (orderNetProfit / orderEffectiveTotal) * 100 : 0,
+        0.05,
+      );
 
-      // No Mercado Livre, quando a Tray registra a etiqueta do Mercado Envios no campo de desconto,
-      // esse valor é o frete grátis e não um cupom comercial do vendedor.
-      const commercialDiscount = isMLFreeShippingSeller ? Math.max(0, discountValue - sellerShippingCost) : discountValue;
+      // Apenas canais diretos (Site e Grupo VIP) possuem desconto comercial suportado pela loja;
+      // em marketplaces, `discount` na Tray registra frete grátis e cupons pagos pela plataforma.
+      const commercialDiscount = resolveCommercialDiscountAmount(channel, discountValue);
 
       recentOrdersList.push({
         id: order.id,

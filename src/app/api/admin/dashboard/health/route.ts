@@ -3,6 +3,11 @@ import { hasAdminAccess } from "@/lib/admin-access";
 import { supabaseAdmin } from "@/lib/supabase";
 import { trayApiFetch } from "@/lib/tray-client";
 import { resolveExactProductCostDetails } from "@/lib/sheet-costs";
+import {
+  normalizeNearZero,
+  resolveCommercialDiscountAmount,
+  resolveSellerCommercialDiscountRatio,
+} from "@/lib/order-financials";
 import type {
   MarketplaceHealthDashboardResponse,
   ChannelHealthSummary,
@@ -444,10 +449,11 @@ export async function GET(req: Request) {
       const productsSubtotal = Number(comp.partial_total || o.partial_total || 0);
       const shipmentValue = Number(comp.shipment_value || o.shipment_value || 0);
       const discountValue = Number(comp.discount || o.discount || 0);
-      const discountRatio =
-        productsSubtotal > 0 && discountValue > 0
-          ? Math.max(0, (productsSubtotal - discountValue) / productsSubtotal)
-          : 1;
+      const discountRatio = resolveSellerCommercialDiscountRatio(
+        cand.channel,
+        productsSubtotal,
+        discountValue,
+      );
 
       let orderRevenue = 0;
       let orderCmv = 0;
@@ -524,11 +530,19 @@ export async function GET(req: Request) {
       const sellerShippingCost = isMLFreeShippingSeller ? (shipmentValue || discountValue || 0) : 0;
 
       const orderEffectiveTotal = orderRevenue > 0 ? orderRevenue : Number(comp.total || o.total || 0);
-      const netProfit = orderEffectiveTotal - orderCmv - orderTotalCommission - sellerShippingCost;
-      const netRevenue = orderEffectiveTotal - orderTotalCommission - sellerShippingCost;
+      const netProfit = normalizeNearZero(
+        orderEffectiveTotal - orderCmv - orderTotalCommission - sellerShippingCost,
+      );
+      const netRevenue = normalizeNearZero(
+        orderEffectiveTotal - orderTotalCommission - sellerShippingCost,
+      );
       const customerPaid = Number(comp.total || o.total || (orderEffectiveTotal + shipmentValue));
       const channelTaxPercent = orderEffectiveTotal > 0 ? (orderTotalCommission / orderEffectiveTotal) * 100 : 0;
-      const netMarginPercent = orderEffectiveTotal > 0 ? (netProfit / orderEffectiveTotal) * 100 : 0;
+      const netMarginPercent = normalizeNearZero(
+        orderEffectiveTotal > 0 ? (netProfit / orderEffectiveTotal) * 100 : 0,
+        0.05,
+      );
+      const commercialDiscount = resolveCommercialDiscountAmount(cand.channel, discountValue);
 
       criticalOrders.push({
         order_id: orderId,
@@ -547,7 +561,7 @@ export async function GET(req: Request) {
         items_summary: `${mappedItems.length || 1} item(ns)`,
         units_sold: orderUnits || 1,
         products_subtotal: productsSubtotal || orderEffectiveTotal,
-        discount: discountValue,
+        discount: commercialDiscount,
         shipping_cost: shipmentValue,
         is_free_shipping: isMLFreeShippingSeller,
         channel_tax: orderTotalCommission,
