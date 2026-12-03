@@ -324,8 +324,9 @@ export function PricingCalculatorClient({
   const [testSitePrice, setTestSitePrice] = useState<number>(59.9);
   const [testMarketplacePrice, setTestMarketplacePrice] = useState<number>(78.9);
 
-  // Gaveta recolhida: Opções Avançadas
+  // Gaveta recolhida: Opções Avançadas e Guia Didático
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const [showPricingGuide, setShowPricingGuide] = useState<boolean>(false);
   const [couponPercent, setCouponPercent] = useState<number>(0);
   const [adsPercent, setAdsPercent] = useState<number>(0);
   const [taxConfig, setTaxConfig] = useState<PricingTaxConfig>({ ...DEFAULT_PRICING_TAX_CONFIG });
@@ -834,12 +835,20 @@ export function PricingCalculatorClient({
     extraPackagingCost > 0 ||
     taxConfig.siteSubsidizedShipping > 0;
 
+  const effectiveTotalCost = Math.max(0, totalCost + extraPackagingCost);
+  const siteMarkupFactor =
+    effectiveTotalCost > 0 ? siteResult.suggestedPrice / effectiveTotalCost : 0;
+  const mktMarkupFactor =
+    effectiveTotalCost > 0 ? unified.unifiedPrice / effectiveTotalCost : 0;
+  const shopeeLiveResult =
+    unified.results.find((r) => r.channel === "shopee") ?? unified.results[0];
+
   return (
     <div className="space-y-6">
       {/* BLOCO 1: ENTRADA SIMPLIFICADA COM SELETOR VISUAL POR FOTO */}
       <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-5 sm:p-6 space-y-5">
         {/* Topo enxuto */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-stone-100">
           <div>
             <h2 className="text-lg font-extrabold text-stone-900 tracking-tight">
               Calculadora de Preços
@@ -849,35 +858,168 @@ export function PricingCalculatorClient({
             </p>
           </div>
 
-          <div className="inline-flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs font-semibold self-start sm:self-auto">
+          <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto">
             <button
               type="button"
-              onClick={() => setMode("discover")}
-              className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
-                mode === "discover"
-                  ? "bg-amber-950 text-white shadow-2xs font-bold"
-                  : "text-stone-600 hover:text-stone-900"
+              onClick={() => setShowPricingGuide((prev) => !prev)}
+              className={`text-xs font-semibold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] border ${
+                showPricingGuide
+                  ? "bg-amber-50 text-amber-950 border-amber-300 font-bold"
+                  : "bg-stone-50 hover:bg-stone-100 text-stone-600 border-stone-200"
               }`}
+              title="Entenda a diferença entre Margem Líquida e Markup e como precificar corretamente"
             >
-              Calcular Preço Ideal
+              <span>{showPricingGuide ? "Ocultar Guia" : "Guia: Margem vs. Markup"}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTestSitePrice(siteResult.suggestedPrice);
-                setTestMarketplacePrice(unified.unifiedPrice);
-                setMode("reverse");
-              }}
-              className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
-                mode === "reverse"
-                  ? "bg-amber-950 text-white shadow-2xs font-bold"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
-            >
-              Testar um Preço
-            </button>
+
+            <div className="inline-flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setMode("discover")}
+                className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
+                  mode === "discover"
+                    ? "bg-amber-950 text-white shadow-2xs font-bold"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                Calcular Preço Ideal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTestSitePrice(siteResult.suggestedPrice);
+                  setTestMarketplacePrice(unified.unifiedPrice);
+                  setMode("reverse");
+                }}
+                className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
+                  mode === "reverse"
+                    ? "bg-amber-950 text-white shadow-2xs font-bold"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                Testar um Preço
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* GUIA PRÁTICO RECOLHÍVEL: MARGEM VS. MARKUP & COMO PRECIFICAR */}
+        {showPricingGuide && (
+          <div className="p-4 sm:p-5 bg-gradient-to-br from-amber-50/90 via-stone-50 to-white rounded-2xl border border-amber-200/80 shadow-xs space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-amber-200/60">
+              <div>
+                <h3 className="text-sm font-extrabold text-amber-950">
+                  Guia Prático: Margem vs. Markup &amp; Precificação Correta
+                </h3>
+                <p className="text-[11px] text-stone-600 mt-0.5">
+                  Entenda por que multiplicar o custo não é a mesma coisa que garantir margem líquida nos marketplaces.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPricingGuide(false)}
+                className="text-xs text-stone-500 hover:text-stone-800 font-bold cursor-pointer whitespace-nowrap"
+              >
+                ✕ Fechar
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              {/* Card 1: Margem vs Markup com exemplo real ao vivo */}
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-2xs space-y-2">
+                <div className="font-extrabold text-stone-900 text-xs">
+                  1. Qual a diferença entre Markup e Margem?
+                </div>
+                <div className="text-[11px] text-stone-600 space-y-1.5 leading-relaxed">
+                  <p>
+                    <strong className="text-stone-900">Markup (sobre o custo):</strong> quantas vezes você multiplica o custo de fábrica para chegar no preço de venda (<em>Preço ÷ Custo</em>).
+                  </p>
+                  <p>
+                    <strong className="text-emerald-800">Margem Líquida (sobre a venda):</strong> quanto sobra limpo no seu bolso de cada R$ 100 vendidos após descontar custo, comissão, taxa fixa e imposto (<em>Lucro ÷ Preço</em>).
+                  </p>
+                  {effectiveTotalCost > 0 && shopeeLiveResult && (
+                    <div className="mt-2 p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-amber-950 space-y-1 tabular-nums">
+                      <div className="font-bold text-[10px] uppercase tracking-wider text-amber-900">
+                        Exemplo ao vivo ({itemLabel})
+                      </div>
+                      <div>
+                        Custo <strong>{money(effectiveTotalCost)}</strong> → Marketplace{" "}
+                        <strong>{money(unified.unifiedPrice)}</strong>
+                      </div>
+                      <div>
+                        • Markup: <strong>{mktMarkupFactor.toFixed(2).replace(".", ",")}x</strong>{" "}
+                        <span className="text-stone-600">(+{Math.round((mktMarkupFactor - 1) * 100)}% sobre o custo)</span>
+                      </div>
+                      <div>
+                        • Margem real na Shopee:{" "}
+                        <strong className="text-emerald-800">{pct(shopeeLiveResult.netMarginPercent)}</strong>{" "}
+                        <span className="text-stone-600">({money(shopeeLiveResult.netProfit)} limpos)</span>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-rose-800 font-medium pt-0.5">
+                    ⚠️ Erro clássico: dobrar o custo (Markup 2,0x) NÃO gera 50% de lucro no marketplace — com 20% de taxa Shopee + R$ 4,50 fixa, sobra menos de 25%!
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 2: 4 Passos da Precificação Correta */}
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-2xs space-y-2">
+                <div className="font-extrabold text-stone-900 text-xs">
+                  2. Os 4 passos para precificar sem perder dinheiro
+                </div>
+                <ol className="text-[11px] text-stone-600 space-y-1.5 leading-relaxed list-decimal pl-4">
+                  <li>
+                    <strong className="text-stone-900">Some o custo real completo:</strong> tecido, bordado, entretela, etiqueta, linha, costura e embalagem (use o Somador em <em>Opções Avançadas</em>).
+                  </li>
+                  <li>
+                    <strong className="text-stone-900">Venda em Kits (2, 4 ou 6 un):</strong> a taxa fixa (R$ 4,50 Shopee / R$ 6,00 ML) é cobrada <strong>1 única vez por anúncio</strong>, aumentando muito sua margem.
+                  </li>
+                  <li>
+                    <strong className="text-stone-900">Calcule por divisão, não por multiplicação:</strong>{" "}
+                    <span className="font-mono text-[10px] bg-stone-100 px-1 py-0.5 rounded text-stone-800">
+                      (Custo + Taxa Fixa) ÷ (1 − %Taxas − %Margem)
+                    </span>{" "}
+                    — a calculadora já faz isso sozinha.
+                  </li>
+                  <li>
+                    <strong className="text-stone-900">Atenção ao degrau dos R$ 79 no ML:</strong> entre R$ 79 e R$ 95 o frete grátis obrigatório pode derrubar seu lucro — sempre verifique o alerta automático.
+                  </li>
+                </ol>
+              </div>
+
+              {/* Card 3: Semáforo e Estratégia por Canal */}
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-2xs space-y-2">
+                <div className="font-extrabold text-stone-900 text-xs">
+                  3. Como ler o Semáforo e escolher sua meta
+                </div>
+                <div className="text-[11px] text-stone-600 space-y-2 leading-relaxed">
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1 w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                    <div>
+                      <strong className="text-emerald-800">Verde (≥ 30%):</strong> margem saudável, com folga para investir em Shopee/Meta Ads e cupons sazonais.
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1 w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
+                    <div>
+                      <strong className="text-amber-900">Amarelo (20% a 29,9%):</strong> preço competitivo para ganhar tração; limite cupons e monitore o ROAS de Ads.
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1 w-2 h-2 rounded-full bg-rose-500 flex-shrink-0" />
+                    <div>
+                      <strong className="text-rose-800">Vermelho (&lt; 20%):</strong> zona de risco — qualquer devolução ou clique pago pode virar prejuízo.
+                    </div>
+                  </div>
+                  <div className="pt-1.5 border-t border-stone-100 text-[10px] text-stone-500">
+                    <strong>Dica Site vs. Marketplaces:</strong> como o Site paga ~5% de taxa (contra ~20% nos marketplaces), você consegue vender mais barato no Site mantendo o mesmo lucro no bolso.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Linha 1: Seletor Visual com Foto + Custo + Kit */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
@@ -1349,6 +1491,15 @@ export function PricingCalculatorClient({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap mt-2">
+                {siteMarkupFactor > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-stone-100 text-stone-700 border border-stone-200 px-2.5 py-0.5 rounded-full tabular-nums">
+                    <span>Markup {siteMarkupFactor.toFixed(2).replace(".", ",")}x</span>
+                    <InfoTooltip
+                      align="left"
+                      text={`Multiplicador sobre o custo de ${money(effectiveTotalCost)}. Markup mede quantas vezes o preço é maior que o custo; Margem (${pct(siteResult.netMarginPercent)}) mede quanto sobra limpo da venda.`}
+                    />
+                  </span>
+                )}
                 {siteSavingsVsMkt > 1 && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 px-2.5 py-0.5 rounded-full">
                     ✨ {money(siteSavingsVsMkt)} mais barato que nos marketplaces
@@ -1499,6 +1650,15 @@ export function PricingCalculatorClient({
                 {kitQty > 1 && (
                   <span className="text-xs font-semibold text-stone-500">
                     ({money(unified.unifiedPrice / kitQty)}/peça)
+                  </span>
+                )}
+                {mktMarkupFactor > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-stone-100 text-stone-700 border border-stone-200 px-2.5 py-0.5 rounded-full tabular-nums self-center">
+                    <span>Markup {mktMarkupFactor.toFixed(2).replace(".", ",")}x</span>
+                    <InfoTooltip
+                      align="right"
+                      text={`Multiplicador sobre o custo total de ${money(effectiveTotalCost)}. Nos marketplaces o markup precisa ser maior (ex.: 2,5x a 3,2x) para cobrir ~20% de comissão + taxa fixa e manter margem líquida saudável.`}
+                    />
                   </span>
                 )}
               </div>
