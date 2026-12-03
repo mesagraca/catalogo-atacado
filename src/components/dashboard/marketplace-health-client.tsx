@@ -122,6 +122,8 @@ function ChannelBadge({
       ? "/icons/mercadolivre.png"
       : channel === "tiktok"
       ? "/icons/tiktok.ico"
+      : channel === "grupo_vip"
+      ? null
       : "/icons/tray.png";
 
   const label =
@@ -131,6 +133,8 @@ function ChannelBadge({
       ? "Mercado Livre"
       : channel === "tiktok"
       ? "TikTok Shop"
+      : channel === "grupo_vip"
+      ? "Grupo VIP"
       : "Loja Virtual";
 
   const colors =
@@ -140,6 +144,8 @@ function ChannelBadge({
       ? "bg-amber-50 text-amber-950 border-amber-200"
       : channel === "tiktok"
       ? "bg-zinc-900 text-zinc-100 border-zinc-700"
+      : channel === "grupo_vip"
+      ? "bg-violet-50 text-violet-950 border-violet-200"
       : "bg-emerald-50 text-emerald-950 border-emerald-200";
 
   return (
@@ -147,14 +153,20 @@ function ChannelBadge({
       className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border shadow-2xs whitespace-nowrap ${colors} ${className}`}
       title={pointSale || label}
     >
-      <img
-        src={iconSrc}
-        alt={label}
-        className="w-3.5 h-3.5 object-contain rounded-xs shrink-0"
-        onError={(e) => {
-          (e.currentTarget as HTMLElement).style.display = "none";
-        }}
-      />
+      {iconSrc ? (
+        <img
+          src={iconSrc}
+          alt={label}
+          className="w-3.5 h-3.5 object-contain rounded-xs shrink-0"
+          onError={(e) => {
+            (e.currentTarget as HTMLElement).style.display = "none";
+          }}
+        />
+      ) : (
+        <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-violet-600 shrink-0" aria-hidden="true">
+          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
+        </svg>
+      )}
       <span>{label}</span>
     </span>
   );
@@ -289,8 +301,8 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
         </div>
       )}
 
-      {/* 2. COCKPIT DOS 4 CANAIS (SHOPEE, MERCADO LIVRE, TIKTOK SHOP, LOJA VIRTUAL) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. COCKPIT DOS 5 CANAIS (SHOPEE, MERCADO LIVRE, TIKTOK SHOP, LOJA VIRTUAL, GRUPO VIP) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         {data?.channel_summaries.map((ch) => {
           const cfg = SEVERITY_CONFIG[ch.status];
           const isRulesExpanded = expandedChannel === ch.channel;
@@ -304,6 +316,8 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
               ? "/icons/mercadolivre.png"
               : ch.channel === "tiktok"
               ? "/icons/tiktok.ico"
+              : ch.channel === "grupo_vip"
+              ? null
               : "/icons/tray.png";
 
           return (
@@ -318,24 +332,32 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
                   setExpandedChannel(ch.channel);
                 }
               }}
-              className={`rounded-2xl border p-5 transition cursor-pointer select-none flex flex-col justify-between gap-3 ${
+              className={`rounded-2xl border p-4 transition cursor-pointer select-none flex flex-col justify-between gap-3 min-w-0 ${
                 isFilterActive
                   ? "bg-amber-50/30 border-amber-900 ring-2 ring-amber-900/30 shadow-md"
                   : "bg-white border-stone-200 hover:border-stone-300 hover:shadow-2xs"
               }`}
             >
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <img
-                      src={channelIcon}
-                      alt={ch.channel_label}
-                      className="w-5 h-5 object-contain rounded-xs"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLElement).style.display = "none";
-                      }}
-                    />
-                    <span className="font-bold text-stone-900 text-sm">{ch.channel_label}</span>
+                <div className="flex items-center justify-between gap-1.5 mb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {channelIcon ? (
+                      <img
+                        src={channelIcon}
+                        alt={ch.channel_label}
+                        className="w-5 h-5 object-contain rounded-xs flex-shrink-0"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLElement).style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <span className="w-5 h-5 rounded-md bg-violet-100 border border-violet-200 inline-flex items-center justify-center flex-shrink-0">
+                        <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-violet-600" aria-hidden="true">
+                          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
+                        </svg>
+                      </span>
+                    )}
+                    <span className="font-bold text-stone-900 text-sm truncate">{ch.channel_label}</span>
                   </div>
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${cfg.bg} ${cfg.text} ${cfg.border}`}
@@ -683,18 +705,20 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
             ? "Mercado Livre"
             : selectedChannelFilter === "tiktok"
             ? "TikTok Shop"
+            : selectedChannelFilter === "grupo_vip"
+            ? "Grupo VIP"
             : selectedChannelFilter === "site"
             ? "Loja Virtual (Tray)"
             : null;
 
         return (
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-200">
+          <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-stone-200">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
                     <span>📦 Auditoria de Pedidos Críticos &amp; SLAs de Envio</span>
-                    <span className="text-xs bg-stone-100 text-stone-700 px-2.5 py-0.5 rounded-full font-bold">
+                    <span className="text-xs bg-stone-100 text-stone-700 px-2.5 py-0.5 rounded-full font-bold tabular-nums">
                       {statusFiltered.length} pedido(s)
                     </span>
                   </h3>
@@ -717,13 +741,13 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
                 </p>
               </div>
 
-              {/* Filtros Rápidos */}
-              <div className="flex items-center gap-1.5 text-xs flex-wrap">
+              {/* Filtros Rápidos (Padrão unificado com a aba Pedidos) */}
+              <div className="flex items-center bg-stone-100/90 border border-stone-200/70 p-1 rounded-xl gap-1 text-xs font-semibold overflow-x-auto whitespace-nowrap max-w-full self-start lg:self-auto">
                 <button
                   type="button"
                   onClick={() => setOrderFilter("all")}
-                  className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                    orderFilter === "all" ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                  className={`px-3 py-1.5 min-h-[34px] rounded-lg transition cursor-pointer tabular-nums ${
+                    orderFilter === "all" ? "bg-white text-stone-900 shadow-2xs font-bold" : "text-stone-600 hover:text-stone-900"
                   }`}
                 >
                   Todos ({channelFiltered.length})
@@ -731,8 +755,8 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
                 <button
                   type="button"
                   onClick={() => setOrderFilter("delayed")}
-                  className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                    orderFilter === "delayed" ? "bg-rose-700 text-white" : "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                  className={`px-3 py-1.5 min-h-[34px] rounded-lg transition cursor-pointer tabular-nums ${
+                    orderFilter === "delayed" ? "bg-rose-700 text-white shadow-2xs font-bold" : "text-rose-800 hover:bg-rose-100/70"
                   }`}
                 >
                   Atrasados ({channelFiltered.filter(o => o.is_delayed || o.sla_status === "dispatched_late").length})
@@ -740,8 +764,8 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
                 <button
                   type="button"
                   onClick={() => setOrderFilter("at_risk")}
-                  className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                    orderFilter === "at_risk" ? "bg-amber-700 text-white" : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  className={`px-3 py-1.5 min-h-[34px] rounded-lg transition cursor-pointer tabular-nums ${
+                    orderFilter === "at_risk" ? "bg-amber-700 text-white shadow-2xs font-bold" : "text-amber-900 hover:bg-amber-100/70"
                   }`}
                 >
                   Em Risco ({channelFiltered.filter(o => o.is_at_risk_today || o.is_at_risk_tomorrow || o.sla_status === "at_risk").length})
@@ -749,8 +773,8 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
                 <button
                   type="button"
                   onClick={() => setOrderFilter("cancelled")}
-                  className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                    orderFilter === "cancelled" ? "bg-stone-700 text-white" : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  className={`px-3 py-1.5 min-h-[34px] rounded-lg transition cursor-pointer tabular-nums ${
+                    orderFilter === "cancelled" ? "bg-stone-800 text-white shadow-2xs font-bold" : "text-stone-700 hover:bg-stone-200/70"
                   }`}
                 >
                   Cancelados ({channelFiltered.filter(o => o.is_cancelled || o.sla_status === "cancelled").length})
@@ -1170,7 +1194,7 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
                                     {/* Taxas e Encargos da Plataforma */}
                                     <div className="p-2.5 rounded-xl bg-orange-50/80 border border-orange-200 flex justify-between items-center text-orange-950">
                                       <span className="font-semibold flex items-center gap-1.5">
-                                        <span>Taxas e Encargos ({ord.channel === "shopee" ? "Shopee" : ord.channel === "mercadolivre" ? "Mercado Livre" : ord.channel === "tiktok" ? "TikTok Shop" : "Loja Virtual"} - {percent(ord.channel_tax_percent || 0)}):</span>
+                                        <span>Taxas e Encargos ({ord.channel === "shopee" ? "Shopee" : ord.channel === "mercadolivre" ? "Mercado Livre" : ord.channel === "tiktok" ? "TikTok Shop" : ord.channel === "grupo_vip" ? "Grupo VIP" : "Loja Virtual"} - {percent(ord.channel_tax_percent || 0)}):</span>
                                       </span>
                                       <strong className="text-orange-700 font-bold tabular-nums text-sm">
                                         -{money(ord.channel_tax || 0)}

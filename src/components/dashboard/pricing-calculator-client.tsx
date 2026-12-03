@@ -1243,30 +1243,40 @@ export function PricingCalculatorClient({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block">
-                <span className="text-xs font-bold text-stone-700 block mb-1">
-                  Preço que quero testar no Site (R$)
+                <span className="text-xs font-bold text-stone-700 block mb-1.5">
+                  Preço que quero testar no Site
                 </span>
-                <input
-                  type="number"
-                  step="0.10"
-                  min="0"
-                  value={testSitePrice}
-                  onChange={(e) => setTestSitePrice(Math.max(0, Number(e.target.value)))}
-                  className="w-full text-lg font-extrabold font-mono bg-sky-50/50 border border-sky-300 rounded-xl px-4 py-2.5 text-sky-950 focus:bg-white focus:outline-none"
-                />
+                <div className="relative flex items-center">
+                  <span className="absolute left-3.5 text-xs font-bold text-sky-700 pointer-events-none">
+                    R$
+                  </span>
+                  <input
+                    type="number"
+                    step="0.10"
+                    min="0"
+                    value={testSitePrice}
+                    onChange={(e) => setTestSitePrice(Math.max(0, Number(e.target.value)))}
+                    className="w-full text-lg font-extrabold font-mono tabular-nums bg-sky-50/50 border border-sky-300 rounded-xl pl-10 pr-4 py-2.5 text-sky-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  />
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-bold text-stone-700 block mb-1">
-                  Preço que quero testar nos Marketplaces (R$)
+                <span className="text-xs font-bold text-stone-700 block mb-1.5">
+                  Preço que quero testar nos Marketplaces
                 </span>
-                <input
-                  type="number"
-                  step="0.10"
-                  min="0"
-                  value={testMarketplacePrice}
-                  onChange={(e) => setTestMarketplacePrice(Math.max(0, Number(e.target.value)))}
-                  className="w-full text-lg font-extrabold font-mono bg-amber-50/50 border border-amber-300 rounded-xl px-4 py-2.5 text-amber-950 focus:bg-white focus:outline-none"
-                />
+                <div className="relative flex items-center">
+                  <span className="absolute left-3.5 text-xs font-bold text-amber-800 pointer-events-none">
+                    R$
+                  </span>
+                  <input
+                    type="number"
+                    step="0.10"
+                    min="0"
+                    value={testMarketplacePrice}
+                    onChange={(e) => setTestMarketplacePrice(Math.max(0, Number(e.target.value)))}
+                    className="w-full text-lg font-extrabold font-mono tabular-nums bg-amber-50/50 border border-amber-300 rounded-xl pl-10 pr-4 py-2.5 text-amber-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-950/15"
+                  />
+                </div>
               </label>
             </div>
           )}

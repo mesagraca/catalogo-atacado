@@ -1778,20 +1778,55 @@ export function DashboardClient() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
               O Caixa Real da Sua Loja
             </h1>
-            <p className="text-sm text-stone-600 mt-1 flex items-center gap-2 flex-wrap">
-              <span>
-                Entenda exatamente quanto entrou, quanto foi para tecido e fábrica, as taxas dos canais e o que sobrou limpo no seu bolso.
-              </span>
-              {data?.start_date && data?.end_date && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-stone-200/80 text-stone-800 text-[11px] font-semibold border border-stone-300">
-                  <span>📅</span>
-                  <span>
-                    Período: <strong>{formatDateBR(data.start_date)}</strong> até <strong>{formatDateBR(data.end_date)}</strong>
-                    {isToday(data.end_date) ? " (Hoje)" : ""}
-                  </span>
-                </span>
-              )}
+            <p className="text-sm text-stone-600 mt-1">
+              Entenda exatamente quanto entrou, quanto foi para tecido e fábrica, as taxas dos canais e o que sobrou limpo no seu bolso.
             </p>
+            {(scope !== "all" || channel !== "all" || (periodMode === "custom" && customStartDate && customEndDate)) && (
+              <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-semibold text-stone-400 mr-0.5">Filtros ativos:</span>
+                {scope === "textil" && (
+                  <button
+                    type="button"
+                    onClick={() => setScope("all")}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+                    title="Clique para mostrar todos os produtos"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                    <span>Só Confecção Própria</span>
+                    <span className="text-emerald-700/80 font-bold ml-0.5">✕</span>
+                  </button>
+                )}
+                {channel !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setChannel("all")}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-950 border border-amber-200 hover:bg-amber-100 transition cursor-pointer"
+                    title="Clique para voltar a todos os canais"
+                  >
+                    <span>Canal: {CHANNEL_CONFIG[channel as SalesChannel]?.label || channel}</span>
+                    <span className="text-amber-800/80 font-bold ml-0.5">✕</span>
+                  </button>
+                )}
+                {periodMode === "custom" && customStartDate && customEndDate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPeriodMode("30d");
+                      setDays(30);
+                      setCustomStartDate("");
+                      setCustomEndDate("");
+                      setTempCustomStart("");
+                      setTempCustomEnd("");
+                    }}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-800 border border-stone-300 hover:bg-stone-200 transition cursor-pointer"
+                    title="Voltar para o período padrão de 30 dias"
+                  >
+                    <span>Período: {formatShortDateBR(customStartDate)} a {formatShortDateBR(customEndDate)}</span>
+                    <span className="text-stone-500 font-bold ml-0.5">✕</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Controles de Topo: Datas Rápidas + Painel Flutuante de Filtros */}
@@ -2073,14 +2108,9 @@ export function DashboardClient() {
                 <span className="text-3xl sm:text-4xl font-extrabold text-stone-900 tracking-tight">
                   {loading ? "..." : money(grossRevenue)}
                 </span>
-                <span className="text-xs text-stone-500 font-medium">
-                  {kpis?.total_orders || 0} pedidos pagos e aprovados
-                  {data?.start_date && data?.end_date && (
-                    <span className="text-stone-700 font-semibold">
-                      {" "}(de {formatDateBR(data.start_date).slice(0, 5)} a {formatDateBR(data.end_date).slice(0, 5)})
-                    </span>
-                  )}
-                  {" "}· Ticket Médio: {money(kpis?.average_ticket)}
+                <span className="text-xs text-stone-500 font-medium tabular-nums">
+                  {kpis?.total_orders || 0} pedidos pagos e aprovados · Ticket Médio:{" "}
+                  <strong className="text-stone-700 font-semibold">{money(kpis?.average_ticket)}</strong>
                 </span>
               </div>
             </div>
@@ -2158,8 +2188,8 @@ export function DashboardClient() {
                   <div className="font-semibold text-sky-950">
                     Mercado Envios (pedidos ≥ R$ 79)
                   </div>
-                  <div className="text-sky-700">
-                    +R$ {money(data?.kpis?.third_party_shipping || 0)} custeado por compradores / plataformas (custo R$ 0)
+                  <div className="text-sky-700 tabular-nums">
+                    +{money(data?.kpis?.third_party_shipping || 0)} custeado por compradores / plataformas (custo R$ 0)
                   </div>
                 </div>
               </div>
@@ -2285,11 +2315,21 @@ export function DashboardClient() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-3">
                     <div>
-                      <h3 className="text-sm font-bold text-amber-950">
-                        Alerta de Estoque Crítico em Produtos de Alta Rentabilidade
-                      </h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold text-amber-950">
+                          Alerta de Estoque Crítico em Produtos de Alta Rentabilidade
+                        </h3>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 tabular-nums">
+                          {lowStockProducts.length} {lowStockProducts.length === 1 ? "item" : "itens"}
+                        </span>
+                        {lowStockProducts.length > 6 && (
+                          <span className="text-[11px] font-medium text-amber-900/80">
+                            (exibindo os 6 mais urgentes · +{lowStockProducts.length - 6} no e-mail)
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-amber-900/80 mt-0.5">
-                        Estes produtos possuem alta saída e excelente margem, mas estão acabando ou esgotados no catálogo. O aviso automático por e-mail também é enviado diariamente às 08h00.
+                        Produtos de alta saída e margem que estão acabando ou esgotados no catálogo. O aviso automático por e-mail é enviado diariamente às 08h00.
                       </p>
                     </div>
                     <button
@@ -2776,7 +2816,7 @@ export function DashboardClient() {
 
             {/* Gráfico de Barras Unificado: Evolução Mensal de Faturamento & Vendas */}
             {data?.monthly_history && data.monthly_history.length > 0 && (
-              <div className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs relative overflow-hidden">
+              <div className="bg-white rounded-2xl border border-stone-200/90 p-5 sm:p-6 shadow-xs relative overflow-hidden">
                 {(() => {
                   const fullHistory = data.monthly_history;
                   const customStartYm = periodMode === "custom" && customStartDate ? customStartDate.slice(0, 7) : null;
@@ -2893,8 +2933,8 @@ export function DashboardClient() {
                           </p>
                         </div>
 
-                        {/* KPI Chips Compactos Alinhados Estritamente na Mesma Linha (flex-nowrap) */}
-                        <div className="flex items-center gap-2 flex-nowrap flex-shrink-0">
+                        {/* KPI Chips Compactos Responsivos */}
+                        <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
                           <div className="inline-flex items-center gap-1.5 bg-stone-50 border border-stone-200/90 px-2.5 py-1 rounded-xl shadow-2xs h-8 sm:h-8.5 flex-shrink-0">
                             <span className="text-[10px] text-stone-500 uppercase font-bold tracking-wider">
                               {selectedMonthlyChannel === "all" ? "Total Acumulado:" : channelNames[selectedMonthlyChannel] + ":"}
@@ -3766,42 +3806,42 @@ export function DashboardClient() {
                 Veja onde você mais vendeu, quanto cada canal cobrou de taxa e qual foi o mais rentável (Loja Virtual e Grupo VIP separados).
               </p>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                 {data?.channels.map((ch) => {
                   const cfg = CHANNEL_CONFIG[ch.channel];
                   const Icon = cfg.Icon;
                   return (
                     <div
                       key={ch.channel}
-                      className="border border-stone-200 rounded-xl p-4 bg-stone-50/50 hover:bg-stone-50 transition flex flex-col justify-between"
+                      className="border border-stone-200 rounded-xl p-3.5 bg-stone-50/50 hover:bg-stone-50 transition flex flex-col justify-between min-w-0"
                     >
                       <div>
-                        <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center justify-between gap-1.5 mb-3">
                           <span
-                            className={`text-xs font-semibold px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${cfg.bg}`}
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 min-w-0 truncate ${cfg.bg}`}
                           >
-                            <Icon className="w-4 h-4 flex-shrink-0" />
-                            <span>{cfg.label}</span>
+                            <Icon className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span className="truncate">{cfg.label}</span>
                           </span>
-                          <span className="text-xs font-medium text-stone-500">
-                            {ch.orders_count} {ch.orders_count === 1 ? "pedido" : "pedidos"}
+                          <span className="text-[11px] font-medium text-stone-500 whitespace-nowrap tabular-nums">
+                            {ch.orders_count} {ch.orders_count === 1 ? "ped." : "ped."}
                           </span>
                         </div>
 
                         <div className="space-y-1.5 text-xs text-stone-600">
-                          <div className="flex justify-between items-center">
-                            <span>Vendido:</span>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="truncate">Vendido</span>
                             <strong className="text-stone-900 tabular-nums whitespace-nowrap">{money(ch.gross_revenue)}</strong>
                           </div>
-                          <div className="flex justify-between items-center">
-                            <span>Tecido &amp; Fábrica:</span>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="truncate">Fábrica (CMV)</span>
                             <span className="tabular-nums whitespace-nowrap text-stone-700 font-medium">-{money(ch.product_cost)}</span>
                           </div>
                           {(() => {
                             const chRate = ch.gross_revenue > 0 ? (ch.commissions / ch.gross_revenue) * 100 : 0;
                             return (
-                              <div className="flex justify-between items-center text-orange-700 font-medium">
-                                <span className="whitespace-nowrap">Taxa do Canal ({percent(chRate)}):</span>
+                              <div className="flex justify-between items-center gap-2 text-orange-700 font-medium">
+                                <span className="whitespace-nowrap truncate">Taxa ({percent(chRate)})</span>
                                 <span className="tabular-nums whitespace-nowrap">-{money(ch.commissions)}</span>
                               </div>
                             );
@@ -3809,8 +3849,8 @@ export function DashboardClient() {
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-2.5 border-t border-stone-200 flex justify-between items-center text-xs">
-                        <div>
+                      <div className="mt-3 pt-2.5 border-t border-stone-200 flex justify-between items-end gap-2 text-xs">
+                        <div className="min-w-0">
                           <span className="text-[10px] uppercase font-bold text-stone-400 block whitespace-nowrap">
                             Lucro Líquido
                           </span>
@@ -3819,15 +3859,16 @@ export function DashboardClient() {
                           </strong>
                         </div>
                         <span
-                          className={`font-semibold px-2 py-0.5 rounded text-[11px] tabular-nums whitespace-nowrap ${
+                          className={`font-bold px-2 py-0.5 rounded-md text-[11px] tabular-nums whitespace-nowrap ${
                             ch.net_margin_percent >= 30
                               ? "bg-emerald-100 text-emerald-800"
                               : ch.net_margin_percent >= 15
                               ? "bg-amber-100 text-amber-800"
                               : "bg-rose-100 text-rose-800"
                           }`}
+                          title="Margem líquida real do canal"
                         >
-                          {percent(ch.net_margin_percent)} margem
+                          {percent(ch.net_margin_percent)}
                         </span>
                       </div>
                     </div>
@@ -3940,23 +3981,34 @@ export function DashboardClient() {
                     {champions.map((p, pIdx) => (
                       <div
                         key={p.sku || pIdx}
-                        className="bg-stone-50 hover:bg-stone-100/80 rounded-xl p-3 border border-stone-200/80 flex items-center gap-3 transition"
+                        className="bg-stone-50 hover:bg-stone-100/80 rounded-xl p-3.5 border border-stone-200/80 flex items-center gap-3 transition relative"
                       >
-                        <div className="w-12 h-12 rounded-lg bg-white border border-stone-200 flex-shrink-0 overflow-hidden flex items-center justify-center">
+                        <div className="relative w-12 h-12 rounded-lg bg-white border border-stone-200 flex-shrink-0 overflow-hidden flex items-center justify-center">
                           {p.image_url ? (
                             <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
                           ) : (
                             <span>🖼️</span>
                           )}
+                          <span
+                            className={`absolute top-0.5 left-0.5 text-[9px] font-black px-1.5 py-0.2 rounded-md leading-tight shadow-2xs ${
+                              pIdx === 0
+                                ? "bg-amber-500 text-white"
+                                : pIdx === 1
+                                ? "bg-stone-600 text-white"
+                                : "bg-amber-900/85 text-amber-100"
+                            }`}
+                          >
+                            #{pIdx + 1}
+                          </span>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-stone-900 line-clamp-1">
+                          <div className="text-xs font-bold text-stone-900 line-clamp-1" title={p.name.replace(/<br\s*\/?>/gi, " - ")}>
                             {p.name.replace(/<br\s*\/?>/gi, " - ")}
                           </div>
-                          <div className="text-[11px] text-stone-500 mt-0.5">
+                          <div className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
                             {p.units_sold} {p.name.toLowerCase().includes("kit") ? "kits vendidos" : "un vendidas"}
                           </div>
-                          <div className={`text-xs font-extrabold ${p.net_profit < 0 ? "text-rose-700" : "text-emerald-700"} mt-1`}>
+                          <div className={`text-xs font-extrabold tabular-nums ${p.net_profit < 0 ? "text-rose-700" : "text-emerald-700"} mt-1`}>
                             Lucro: {money(p.net_profit)} ({percent(p.net_margin_percent)})
                           </div>
                         </div>
@@ -3993,7 +4045,7 @@ export function DashboardClient() {
                   <button
                     type="button"
                     onClick={() => setShowAllTimeProducts((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition cursor-pointer select-none shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-semibold rounded-lg border transition cursor-pointer select-none shrink-0 ${
                       showAllTimeProducts
                         ? "bg-amber-950 text-white border-amber-950 shadow-xs"
                         : "bg-stone-50 text-stone-700 hover:text-stone-900 hover:bg-stone-100/80 border-stone-300"
@@ -4019,11 +4071,22 @@ export function DashboardClient() {
                       placeholder="Buscar produto ou SKU..."
                       value={productSearch}
                       onChange={(e) => setProductSearch(e.target.value)}
-                      className="text-xs border border-stone-300 rounded-lg pl-9 pr-3 py-2 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-950 w-full min-h-[38px]"
+                      className="text-xs border border-stone-300 rounded-lg pl-9 pr-8 py-2 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-950 w-full min-h-[38px]"
                     />
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none flex items-center justify-center">
                       <SearchIcon className="w-3.5 h-3.5" />
                     </span>
+                    {productSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setProductSearch("")}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs font-bold p-0.5 cursor-pointer"
+                        title="Limpar busca"
+                        aria-label="Limpar busca de produtos"
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4959,37 +5022,112 @@ export function DashboardClient() {
                 return 0;
               });
 
+              const hasActiveOrderFilters =
+                orderStatusFilter !== "todos" || orderSearch.trim().length > 0;
+
               return (
-                <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-6">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-base font-bold text-stone-900">
-                          Últimos Pedidos Recebidos
-                        </h2>
-                        {data?.start_date && data?.end_date && (
-                          <span className="text-[11px] font-semibold bg-stone-100 text-stone-800 border border-stone-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-2xs">
-                            <span>📅</span>
-                            <span>{formatDateBR(data.start_date)} a {formatDateBR(data.end_date)}</span>
+                <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-5 sm:p-6">
+                  {/* Cabeçalho em 2 Camadas (Toolbar Estruturada) */}
+                  <div className="space-y-4 mb-5">
+                    {/* Linha 1: Identidade à esquerda + Busca e Ordenação alinhadas à direita */}
+                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-base font-bold text-stone-900">
+                            Últimos Pedidos Recebidos
+                          </h2>
+                          {data?.start_date && data?.end_date && (
+                            <span className="text-[11px] font-semibold bg-stone-100 text-stone-700 border border-stone-200 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums">
+                              <span>{formatDateBR(data.start_date)} a {formatDateBR(data.end_date)}</span>
+                            </span>
+                          )}
+                          <span className="text-[11px] font-semibold bg-amber-50 text-amber-950 border border-amber-200/80 px-2 py-0.5 rounded-full tabular-nums">
+                            {hasActiveOrderFilters
+                              ? `${sortedOrders.length} de ${allOrders.length} pedidos`
+                              : `${allOrders.length} ${allOrders.length === 1 ? "pedido" : "pedidos"}`}
                           </span>
-                        )}
+                        </div>
+                        <p className="text-xs text-stone-500 mt-0.5">
+                          Clique em qualquer pedido para conferir produtos, frete, taxas e lucro líquido real.
+                        </p>
                       </div>
-                      <p className="text-xs text-stone-500">
-                        Clique em qualquer pedido para conferir os produtos, frete, taxa e lucro de cada compra.
-                      </p>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-shrink-0">
+                        <div className="relative w-full sm:w-72">
+                          <input
+                            type="text"
+                            placeholder="Buscar nº, cidade, produto ou SKU..."
+                            value={orderSearch}
+                            onChange={(e) => setOrderSearch(e.target.value)}
+                            className="text-xs bg-stone-50 focus:bg-white border border-stone-300 rounded-xl pl-9 pr-8 py-2 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-950/15 focus:border-amber-950 w-full h-[38px] transition"
+                          />
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none flex items-center justify-center">
+                            <SearchIcon className="w-3.5 h-3.5" />
+                          </span>
+                          {orderSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setOrderSearch("")}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs font-bold p-0.5 cursor-pointer"
+                              title="Limpar busca"
+                              aria-label="Limpar busca de pedidos"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Ordenação de Pedidos */}
+                        <div className="inline-flex items-center justify-between sm:justify-start gap-1.5 bg-stone-50 border border-stone-300 rounded-xl px-2.5 h-[38px] flex-shrink-0">
+                          <span className="text-[11px] font-semibold text-stone-500 whitespace-nowrap">
+                            Ordenar:
+                          </span>
+                          <select
+                            aria-label="Ordenar pedidos por"
+                            value={orderSortField}
+                            onChange={(e) => setOrderSortField(e.target.value as OrderSortField)}
+                            className="text-xs font-semibold text-stone-800 bg-transparent focus:outline-none cursor-pointer pr-1"
+                          >
+                            <option value="date">Data do Pedido</option>
+                            <option value="id">Nº do Pedido (#)</option>
+                            <option value="total">Faturamento (R$)</option>
+                            <option value="net_profit">Lucro Limpo (R$)</option>
+                            <option value="net_margin_percent">Margem Líquida (%)</option>
+                            <option value="items_count">Qtd. de Itens</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => setOrderSortAsc((prev) => !prev)}
+                            className="text-[11px] font-bold px-2 py-1 rounded-lg bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 transition active:scale-[0.98] whitespace-nowrap cursor-pointer"
+                            title={
+                              orderSortAsc
+                                ? "Ordem crescente (menor para maior / mais antigos) — clique para inverter"
+                                : "Ordem decrescente (maior para menor / mais recentes) — clique para inverter"
+                            }
+                          >
+                            {orderSortField === "date"
+                              ? orderSortAsc
+                                ? "↑ Antigos"
+                                : "↓ Recentes"
+                              : orderSortAsc
+                              ? "↑ Menor"
+                              : "↓ Maior"}
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Barra de Filtros por Fases com Scroll Suave */}
-                      <div className="flex items-center bg-stone-100 p-1 rounded-xl gap-1 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none max-w-full">
+                    {/* Linha 2: Barra de Fases / Status em largura confortável */}
+                    <div className="pt-3.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex items-center bg-stone-100/90 border border-stone-200/70 p-1 rounded-xl gap-1 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none max-w-full">
                         {/* Todos */}
                         <button
                           type="button"
                           onClick={() => setOrderStatusFilter("todos")}
-                          className={`px-3 py-1.5 min-h-[38px] rounded-lg transition active:scale-[0.98] inline-flex items-center justify-center ${
+                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center justify-center cursor-pointer tabular-nums ${
                             orderStatusFilter === "todos"
                               ? "bg-white text-stone-900 shadow-2xs font-bold"
-                              : "text-stone-500 hover:text-stone-800"
+                              : "text-stone-600 hover:text-stone-900"
                           }`}
                         >
                           Todos ({allOrders.length})
@@ -4999,10 +5137,10 @@ export function DashboardClient() {
                         <button
                           type="button"
                           onClick={() => setOrderStatusFilter("a_enviar")}
-                          className={`px-3 py-1.5 min-h-[38px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center ${
+                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
                             orderStatusFilter === "a_enviar"
                               ? "bg-amber-800 text-white shadow-2xs font-bold"
-                              : "text-amber-900 hover:bg-amber-100/60"
+                              : "text-amber-900 hover:bg-amber-100/70"
                           }`}
                           title="Filtrar pedidos com pagamento aprovado que aguardam separação e envio"
                         >
@@ -5014,10 +5152,10 @@ export function DashboardClient() {
                         <button
                           type="button"
                           onClick={() => setOrderStatusFilter("enviados")}
-                          className={`px-3 py-1.5 min-h-[38px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center ${
+                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
                             orderStatusFilter === "enviados"
                               ? "bg-sky-800 text-white shadow-2xs font-bold"
-                              : "text-sky-900 hover:bg-sky-100/60"
+                              : "text-sky-900 hover:bg-sky-100/70"
                           }`}
                           title="Filtrar pedidos despachados e em transporte"
                         >
@@ -5029,10 +5167,10 @@ export function DashboardClient() {
                         <button
                           type="button"
                           onClick={() => setOrderStatusFilter("finalizados")}
-                          className={`px-3 py-1.5 min-h-[38px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center ${
+                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
                             orderStatusFilter === "finalizados"
                               ? "bg-emerald-800 text-white shadow-2xs font-bold"
-                              : "text-emerald-900 hover:bg-emerald-100/60"
+                              : "text-emerald-900 hover:bg-emerald-100/70"
                           }`}
                           title="Filtrar pedidos com entrega confirmada e ciclo 100% concluído"
                         >
@@ -5045,10 +5183,10 @@ export function DashboardClient() {
                           <button
                             type="button"
                             onClick={() => setOrderStatusFilter("cancelados")}
-                            className={`px-3 py-1.5 min-h-[38px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center ${
+                            className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
                               orderStatusFilter === "cancelados"
                                 ? "bg-rose-800 text-white shadow-2xs font-bold"
-                                : "text-rose-900 hover:bg-rose-100/60"
+                                : "text-rose-900 hover:bg-rose-100/70"
                             }`}
                             title="Filtrar pedidos cancelados ou estornados"
                           >
@@ -5062,10 +5200,10 @@ export function DashboardClient() {
                           <button
                             type="button"
                             onClick={() => setOrderStatusFilter("aguardando_pgto")}
-                            className={`px-3 py-1.5 min-h-[38px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center ${
+                            className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
                               orderStatusFilter === "aguardando_pgto"
                                 ? "bg-yellow-700 text-white shadow-2xs font-bold"
-                                : "text-yellow-950 hover:bg-yellow-100/60"
+                                : "text-yellow-950 hover:bg-yellow-100/70"
                             }`}
                             title="Filtrar pedidos aguardando confirmação do pagamento"
                           >
@@ -5075,56 +5213,18 @@ export function DashboardClient() {
                         )}
                       </div>
 
-                      <div className="relative">
-                        <input
-                          type="text"
-                          placeholder="Buscar pedido, cliente, cidade..."
-                          value={orderSearch}
-                          onChange={(e) => setOrderSearch(e.target.value)}
-                          className="text-xs border border-stone-300 rounded-lg pl-9 pr-3 py-2 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-950 w-48 sm:w-56 min-h-[38px]"
-                        />
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none flex items-center justify-center">
-                          <SearchIcon className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
-
-                      {/* Ordenação de Pedidos */}
-                      <div className="inline-flex items-center gap-1.5 bg-stone-50 border border-stone-300 rounded-lg px-2 py-1 min-h-[38px]">
-                        <span className="text-[11px] font-semibold text-stone-500 whitespace-nowrap">
-                          Ordenar:
-                        </span>
-                        <select
-                          aria-label="Ordenar pedidos por"
-                          value={orderSortField}
-                          onChange={(e) => setOrderSortField(e.target.value as OrderSortField)}
-                          className="text-xs font-semibold text-stone-800 bg-transparent focus:outline-none cursor-pointer pr-1"
-                        >
-                          <option value="date">Data do Pedido</option>
-                          <option value="id">Nº do Pedido (#)</option>
-                          <option value="total">Faturamento (R$)</option>
-                          <option value="net_profit">Lucro Limpo (R$)</option>
-                          <option value="net_margin_percent">Margem Líquida (%)</option>
-                          <option value="items_count">Qtd. de Itens</option>
-                        </select>
+                      {hasActiveOrderFilters && (
                         <button
                           type="button"
-                          onClick={() => setOrderSortAsc((prev) => !prev)}
-                          className="text-[11px] font-bold px-2 py-1 rounded-md bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 transition active:scale-[0.98] whitespace-nowrap cursor-pointer"
-                          title={
-                            orderSortAsc
-                              ? "Ordem crescente (menor para maior / mais antigos) — clique para inverter"
-                              : "Ordem decrescente (maior para menor / mais recentes) — clique para inverter"
-                          }
+                          onClick={() => {
+                            setOrderStatusFilter("todos");
+                            setOrderSearch("");
+                          }}
+                          className="text-xs font-semibold text-stone-500 hover:text-amber-950 underline underline-offset-2 cursor-pointer px-1"
                         >
-                          {orderSortField === "date"
-                            ? orderSortAsc
-                              ? "↑ Antigos"
-                              : "↓ Recentes"
-                            : orderSortAsc
-                            ? "↑ Menor"
-                            : "↓ Maior"}
+                          Limpar filtros
                         </button>
-                      </div>
+                      )}
                     </div>
                   </div>
 
@@ -5380,7 +5480,13 @@ export function DashboardClient() {
                   <p className="text-2xl font-bold text-stone-900 mt-2 tabular-nums">
                     {loading ? "..." : money(displayAdSpend)}
                   </p>
-                  <p className="text-xs text-stone-400 mt-1">Período de {days} dias</p>
+                  <p className="text-xs text-stone-400 mt-1">
+                    {periodMode === "all"
+                      ? "Todo o histórico"
+                      : periodMode === "mtd"
+                      ? "Mês atual (até hoje)"
+                      : `Período de ${data?.period_days || days} dias`}
+                  </p>
                 </div>
 
                 <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
@@ -5503,32 +5609,32 @@ export function DashboardClient() {
                     <button
                       type="button"
                       onClick={() => setShowAdsAttributionGuide((prev) => !prev)}
-                      className={`text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] border ${
+                      className={`text-xs font-semibold px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] border ${
                         showAdsAttributionGuide
-                          ? "bg-amber-100 text-amber-950 border-amber-300 font-bold"
-                          : "bg-white hover:bg-stone-50 text-stone-700 border-stone-200"
+                          ? "bg-amber-50 text-amber-950 border-amber-300 font-bold"
+                          : "bg-stone-50 hover:bg-stone-100 text-stone-600 border-stone-200"
                       }`}
                       title="Entenda como as conversões e métricas são registradas em cada canal"
                     >
-                      <span>ℹ️</span>
-                      <span>{showAdsAttributionGuide ? "Ocultar Guia de Atribuição" : "Entenda as Métricas & Atribuição"}</span>
+                      <span>{showAdsAttributionGuide ? "Ocultar Guia" : "Guia de Atribuição"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleSyncAds}
                       disabled={isSyncingAds}
-                      className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                      className="bg-white hover:bg-stone-50 disabled:opacity-50 text-stone-800 border border-stone-300 text-xs font-semibold px-3 py-2 rounded-xl transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
                       title="Consultar e sincronizar as APIs oficiais das plataformas de anúncios"
                     >
-                      <span className={isSyncingAds ? "animate-spin" : ""}>🔄</span>
-                      <span>{isSyncingAds ? "Sincronizando..." : "Sincronizar APIs de Ads"}</span>
+                      <RefreshIcon className={`w-3.5 h-3.5 text-stone-600 ${isSyncingAds ? "animate-spin" : ""}`} />
+                      <span>{isSyncingAds ? "Sincronizando..." : "Sincronizar APIs"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setModalOpen(true)}
-                      className="bg-amber-950 hover:bg-amber-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-xs cursor-pointer active:scale-[0.98]"
+                      className="bg-amber-950 hover:bg-amber-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
                     >
-                      + Novo Lançamento
+                      <PlusIcon className="w-3.5 h-3.5 text-white" />
+                      <span>Novo Lançamento</span>
                     </button>
                   </div>
                 </div>
@@ -5616,6 +5722,16 @@ export function DashboardClient() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {data?.ads.by_platform.map((ad) => {
                     const isSelected = selectedAdPlatform === ad.platform;
+                    const shortPlatformTitle =
+                      ad.platform === "meta_ads"
+                        ? "Meta Ads"
+                        : ad.platform === "shopee_ads"
+                        ? "Shopee Ads"
+                        : ad.platform === "mercado_ads"
+                        ? "Mercado Ads"
+                        : ad.platform === "tiktok_ads"
+                        ? "TikTok Ads"
+                        : ad.platform_name;
 
                     return (
                       <div
@@ -5630,13 +5746,13 @@ export function DashboardClient() {
                             ? "bg-amber-50/70 border-amber-500 ring-2 ring-amber-400/40"
                             : "bg-stone-50/50 border-stone-200 hover:border-stone-400 hover:bg-white"
                         }`}
-                        title="Clique para filtrar apenas esta plataforma"
+                        title={`${ad.platform_name} — clique para filtrar esta plataforma`}
                       >
                         <div className="flex items-center justify-between gap-1.5 min-w-0">
-                          <span className="font-bold text-stone-900 text-sm flex items-center gap-2 truncate">
+                          <span className="font-bold text-stone-900 text-sm flex items-center gap-2 min-w-0">
                             <PlatformLogoIcon platform={ad.platform} className="w-5 h-5 flex-shrink-0" />
                             <span className="truncate whitespace-nowrap" title={ad.platform_name}>
-                              {ad.platform_name}
+                              {shortPlatformTitle}
                             </span>
                           </span>
                           {ad.roas && ad.roas > 0 ? (
@@ -5723,14 +5839,12 @@ export function DashboardClient() {
                           )}
                         </div>
 
-                        {ad.last_synced_at && (
-                          <div className="text-[10px] text-stone-400 flex items-center justify-between gap-1 pt-0.5">
-                            <span>Sync métricas:</span>
-                            <span className="font-mono font-medium text-stone-500 tabular-nums">
-                              {formatSyncDateTimeBR(ad.last_synced_at, true)}
-                            </span>
-                          </div>
-                        )}
+                        <div className="text-[10px] text-stone-400 flex items-center justify-between gap-1 pt-0.5">
+                          <span>Sync métricas:</span>
+                          <span className="font-mono font-medium text-stone-500 tabular-nums">
+                            {ad.last_synced_at ? formatSyncDateTimeBR(ad.last_synced_at, true) : "—"}
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
