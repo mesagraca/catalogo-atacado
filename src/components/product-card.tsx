@@ -35,6 +35,24 @@ function Swatch({
 
 import { useWholesaleCart } from "@/context/wholesale-cart-context";
 
+/**
+ * Renders a wholesale catalog product card for both single items and full kits.
+ *
+ * @description
+ * Displays product imagery, SKU reference, wholesale/retail pricing block
+ * (always including the kit total price and discount badge for Jogos/Kits),
+ * clickable per-piece breakdown links when `game_items` are present, color
+ * swatches, and cart/WhatsApp action buttons.
+ *
+ * @param {object} props - Component properties
+ * @param {Product} props.product - Catalog product to display
+ * @param {boolean} [props.print=false] - Print catalog mode flag
+ * @returns {JSX.Element} Product card article element
+ * @example
+ * <ProductCard product={kitProduct} />
+ * @since v1.0.0
+ * @category Catalog
+ */
 export function ProductCard({
   product,
   print = false,
@@ -125,7 +143,30 @@ export function ProductCard({
             ))}
           </div>
         ) : null}
-        {isGame ? (
+        <div className="product-commerce">
+          <div className="commerce-wholesale-box">
+            <span>
+              {product.wholesale_price == null
+                ? "Preço"
+                : isGame
+                ? "Total atacado"
+                : product.kit_quantity
+                ? "Atacado por unidade"
+                : "Preço atacado"}
+            </span>
+            <div className="wholesale-price-row">
+              <strong>{money(product.wholesale_price)}</strong>
+              {discount != null && <b className="discount-pill">{discount}% OFF</b>}
+            </div>
+          </div>
+          {product.retail_price != null && (
+            <div className="commerce-retail-box">
+              <span>Preço varejo</span>
+              <s className="retail-price-val">{money(product.retail_price)}</s>
+            </div>
+          )}
+        </div>
+        {isGame && (
           <div className="game-price-list" aria-label="Valores por item do jogo">
             <span>Jogo completo · preços por item</span>
             {product.game_items!.map((item) => {
@@ -146,7 +187,10 @@ export function ProductCard({
                   key={item.label}
                   title={`Ver ${labelShort} avulso`}
                 >
-                  <small>{labelShort}</small>
+                  <small className="game-item-card-label">
+                    {labelShort}
+                    <span className="game-item-link-arrow" aria-hidden="true">↗</span>
+                  </small>
                   {pricesSpan}
                 </Link>
               ) : (
@@ -156,22 +200,6 @@ export function ProductCard({
                 </p>
               );
             })}
-          </div>
-        ) : (
-          <div className="product-commerce">
-            <div className="commerce-wholesale-box">
-              <span>{product.wholesale_price == null ? "Preço" : product.kit_quantity ? "Atacado por unidade" : "Preço atacado"}</span>
-              <div className="wholesale-price-row">
-                <strong>{money(product.wholesale_price)}</strong>
-                {discount != null && <b className="discount-pill">{discount}% OFF</b>}
-              </div>
-            </div>
-            {product.retail_price != null && (
-              <div className="commerce-retail-box">
-                <span>Preço varejo</span>
-                <s className="retail-price-val">{money(product.retail_price)}</s>
-              </div>
-            )}
           </div>
         )}
         {product.kit_quantity && (

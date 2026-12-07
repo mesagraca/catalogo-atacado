@@ -268,9 +268,15 @@ export function ProductPageClient({
               </div>
               <div className="game-items-table">
                 {product.game_items!.map((item) => {
+                  const isClickable = Boolean(item.product_id);
                   const rowContent = (
                     <>
-                      <span className="game-item-label">{item.label}</span>
+                      <span className="game-item-label">
+                        {item.label}
+                        {isClickable && (
+                          <span className="game-item-link-arrow" aria-hidden="true">↗</span>
+                        )}
+                      </span>
                       <div className="game-item-values">
                         {item.retail_price != null && (
                           <s className="game-item-retail">
@@ -284,7 +290,7 @@ export function ProductPageClient({
                     </>
                   );
 
-                  return item.product_id ? (
+                  return isClickable ? (
                     <Link
                       className="game-item-row game-item-row-link"
                       href={`/catalogo/${item.product_id}`}

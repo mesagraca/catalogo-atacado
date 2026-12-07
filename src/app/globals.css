@@ -427,3 +427,43 @@ html,body{width:100%;max-width:100%;overflow-x:clip}body{position:relative}.cata
   font-size: 0.72rem;
   font-weight: 600;
 }
+
+/* Kit total price + clickable piece breakdown harmony */
+.product-commerce + .game-price-list {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+.game-price-list .game-item-card-link {
+  border-top: 1px solid var(--line);
+  padding-top: 0.3rem;
+}
+.game-item-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.game-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.game-item-link-arrow {
+  color: var(--clay);
+  font-size: 0.72em;
+  opacity: 0.75;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.game-item-row-link:hover .game-item-link-arrow,
+.game-item-card-link:hover .game-item-link-arrow {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
+.list-view .game-price-list {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  margin: 0.35rem 0 0;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
