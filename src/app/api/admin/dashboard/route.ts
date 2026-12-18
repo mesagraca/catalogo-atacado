@@ -136,12 +136,11 @@ function resolveSalesChannel(raw?: string): SalesChannel {
  *
  * @description
  * Centraliza a decomposição de taxas usando `resolveChannelFeeRules` de `pricing-simulator.ts`:
- * - Shopee 2026 (CNPJ): 4 faixas escalonadas (20% + R$ 4,50 até R$ 79,99; 14% + R$ 16 em R$ 80–99,99;
- *   14% + R$ 20 em R$ 100–199,99; 14% + R$ 26 acima de R$ 200).
+ * - Shopee 2026 (CNPJ): 4 faixas escalonadas + taxa Hub do plano Tray ativo (padrão Crescimento 1,00%).
  * - Mercado Livre 2026 (Premium): 16,5% até R$ 149,99 / 13,5% ≥ R$ 150 + custo operacional/envio
- *   abaixo de R$ 79 (acima de R$ 79 o frete grátis real é abatido em `sellerShippingCost`).
- * - TikTok Shop 2026 (c/ SFP): 16% + R$ 4 (< R$ 50) ou 12% + R$ 6 (≥ R$ 50).
- * - Site / Loja Virtual: 3,5% taxa gateway/cartão + R$ 0,50 taxa de transação por pedido.
+ *   abaixo de R$ 79 + taxa Hub do plano Tray ativo (acima de R$ 79 o frete grátis real é abatido em `sellerShippingCost`).
+ * - TikTok Shop 2026 (c/ SFP): 16% + R$ 4 (< R$ 50) ou 12% + R$ 6 (≥ R$ 50) + taxa Hub Tray.
+ * - Site / Loja Virtual: Tray Pagamentos by Vindi (0% plataforma + 3,5% gateway + R$ 0,39 por pedido).
  *
  * @param {SalesChannel} channel - Canal de venda
  * @param {number} itemPrice - Preço unitário efetivo de venda

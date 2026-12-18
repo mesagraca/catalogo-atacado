@@ -7,6 +7,9 @@ import {
   resolveShopee2026Fee,
   resolveMercadoLivre2026Fee,
   resolveTikTok2026Fee,
+  resolveTrayPlanFees,
+  resolveSite2026Fee,
+  resolveChannelFeeRules,
   evaluateChannelPrice,
   calculateSuggestedPriceForChannel,
   detectMlThresholdTrap,
@@ -153,6 +156,38 @@ test("detectShopeeThresholdTrap detecta armadilha quando preço está logo acima
   assert.ok(trap !== null && trap.triggered, "Deveria disparar alerta do degrau de R$ 80 na Shopee");
   assert.equal(trap.alternativePrice, 79.9);
   assert.ok(trap.profitGainIfLowered > 3, `Ganho esperado > R$ 3, veio R$ ${trap.profitGainIfLowered}`);
+});
+
+test("resolveTrayPlanFees e resolveSite2026Fee refletem todos os planos da Tray e perfis do Site", () => {
+  assert.equal(resolveTrayPlanFees("lancamento").marketplaceHubPercent, 1.25);
+  assert.equal(resolveTrayPlanFees("crescimento").marketplaceHubPercent, 1.0);
+  assert.equal(resolveTrayPlanFees("avancado").marketplaceHubPercent, 0.75);
+  assert.equal(resolveTrayPlanFees("enterprise").marketplaceHubPercent, 0);
+
+  // Vindi Pix: piso mínimo R$ 1,60 abaixo de R$ 168,42 e 0,95% acima
+  const pixLow = resolveSite2026Fee(100, { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: "vindi_pix" });
+  assert.equal(pixLow.commissionPercent, 0);
+  assert.equal(pixLow.fixedFee, 1.6);
+
+  const pixHigh = resolveSite2026Fee(250, { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: "vindi_pix" });
+  assert.equal(pixHigh.commissionPercent, 0.95);
+  assert.equal(pixHigh.fixedFee, 0);
+
+  // Gateway externo soma taxa do plano Tray (Crescimento +1,00%)
+  const ext = resolveSite2026Fee(100, {
+    ...DEFAULT_PRICING_TAX_CONFIG,
+    trayPlan: "crescimento",
+    sitePaymentProfile: "external_gateway",
+  });
+  assert.equal(ext.commissionPercent, 4.5);
+
+  // Taxa Hub Tray soma nos marketplaces conforme plano escolhido (e zera no Enterprise)
+  const shCresc = resolveChannelFeeRules("shopee", 120, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "crescimento" });
+  assert.equal(shCresc.commissionPercent, 15.0);
+  const shAvanc = resolveChannelFeeRules("shopee", 120, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "avancado" });
+  assert.equal(shAvanc.commissionPercent, 14.75);
+  const shEnt = resolveChannelFeeRules("shopee", 120, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "enterprise" });
+  assert.equal(shEnt.commissionPercent, 14.0);
 });
 
 test("runOmnichannelSimulation garante preço único de marketplace cobrindo todos os canais", () => {

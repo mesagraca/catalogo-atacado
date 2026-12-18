@@ -6,6 +6,7 @@ import { SHEET_COSTS_CATALOG, resolveExactProductCostDetails } from "@/lib/sheet
 import {
   DEFAULT_PRICING_TAX_CONFIG,
   evaluateChannelPrice,
+  resolveTrayPlanFees,
   runOmnichannelSimulation,
   type ChannelSimulationResult,
   type MarginHealthZone,
@@ -14,6 +15,8 @@ import {
   type PricingSimulationInput,
   type PricingTaxConfig,
   type RoundingMode,
+  type SitePaymentProfile,
+  type TrayPlanKey,
 } from "@/lib/pricing-simulator";
 import type { Product } from "@/types/catalog";
 import type { DashboardResponse, ProductProfitSummary } from "@/types/dashboard";
@@ -2171,34 +2174,94 @@ export function PricingCalculatorClient({
                         />
                         TikTok Frete SFP (+6%)
                       </label>
+                      <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700">
+                        <span className="text-stone-500">Plano Tray:</span>
+                        <select
+                          aria-label="Plano Tray"
+                          value={taxConfig.trayPlan ?? "crescimento"}
+                          onChange={(e) =>
+                            setTaxConfig({ ...taxConfig, trayPlan: e.target.value as TrayPlanKey })
+                          }
+                          className="bg-transparent font-bold text-stone-900 outline-none cursor-pointer"
+                        >
+                          <option value="lancamento">Lançamento (1,25%)</option>
+                          <option value="crescimento">Crescimento (1,00%)</option>
+                          <option value="avancado">Avançado (0,75%)</option>
+                          <option value="enterprise">Enterprise (0,00%)</option>
+                        </select>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={taxConfig.includeTrayHubFee !== false}
+                          onChange={(e) =>
+                            setTaxConfig({ ...taxConfig, includeTrayHubFee: e.target.checked })
+                          }
+                          className="accent-amber-950"
+                        />
+                        Taxa Hub Tray nos Mkts
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700">
+                        <span className="text-stone-500">Site:</span>
+                        <select
+                          aria-label="Perfil de pagamento no Site"
+                          value={taxConfig.sitePaymentProfile ?? "vindi_mix"}
+                          onChange={(e) =>
+                            setTaxConfig({
+                              ...taxConfig,
+                              sitePaymentProfile: e.target.value as SitePaymentProfile,
+                            })
+                          }
+                          className="bg-transparent font-bold text-stone-900 outline-none cursor-pointer"
+                        >
+                          <option value="vindi_mix">Vindi Mix (3,5% + R$ 0,39)</option>
+                          <option value="vindi_pix">Vindi Pix (0,95% mín. R$ 1,60)</option>
+                          <option value="vindi_card">Vindi Cartão (3,5% + R$ 0,39)</option>
+                          <option value="external_gateway">Gateway Externo (+ taxa Tray)</option>
+                        </select>
+                      </label>
                     </>
                   )}
                 </div>
               </div>
-              {taxConfig.useTieredMarketplaceRules !== false && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-stone-600 bg-white rounded-xl p-3 border border-stone-200/80">
-                  <div>
-                    <strong className="text-stone-800 block mb-0.5">Shopee CNPJ 2026:</strong>
-                    <span>≤ R$ 79,99: 20% + R$ 4,50 · R$ 80–99: 14% + R$ 16 · R$ 100–199: 14% + R$ 20 · ≥ R$ 200: 14% + R$ 26</span>
+              {taxConfig.useTieredMarketplaceRules !== false && (() => {
+                const trayPlan = resolveTrayPlanFees(taxConfig.trayPlan ?? "crescimento");
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] text-stone-600 bg-white rounded-xl p-3 border border-stone-200/80">
+                    <div>
+                      <strong className="text-stone-800 block mb-0.5">Tray ({trayPlan.label}):</strong>
+                      <span>
+                        Hub Marketplaces:{" "}
+                        {taxConfig.includeTrayHubFee !== false
+                          ? `${trayPlan.marketplaceHubPercent.toFixed(2).replace(".", ",")}%`
+                          : "desativado"}
+                        {" · "}Site Vindi: 0% plataforma (Externo: +
+                        {trayPlan.externalGatewayPercent.toFixed(2).replace(".", ",")}%)
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-stone-800 block mb-0.5">Shopee CNPJ 2026:</strong>
+                      <span>≤ R$ 79,99: 20% + R$ 4,50 · R$ 80–99: 14% + R$ 16 · R$ 100–199: 14% + R$ 20 · ≥ R$ 200: 14% + R$ 26</span>
+                    </div>
+                    <div>
+                      <strong className="text-stone-800 block mb-0.5">Mercado Livre 2026 (300g–500g):</strong>
+                      <span>
+                        {(taxConfig.mlListingType ?? "premium") === "premium"
+                          ? "16,5% (< R$ 150) / 13,5% (≥ R$ 150)"
+                          : "11,5% (< R$ 150) / 10,5% (≥ R$ 150)"}{" "}
+                        + envio escalonado R$ 6,80 a R$ 27,90
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-stone-800 block mb-0.5">TikTok Shop 2026:</strong>
+                      <span>
+                        &lt; R$ 50: {taxConfig.tiktokSfpEnabled !== false ? "16%" : "10%"} + R$ 4,00 · ≥ R$ 50:{" "}
+                        {taxConfig.tiktokSfpEnabled !== false ? "12%" : "6%"} + R$ 6,00
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    <strong className="text-stone-800 block mb-0.5">Mercado Livre 2026 (300g–500g):</strong>
-                    <span>
-                      {(taxConfig.mlListingType ?? "premium") === "premium"
-                        ? "16,5% (< R$ 150) / 13,5% (≥ R$ 150)"
-                        : "11,5% (< R$ 150) / 10,5% (≥ R$ 150)"}{" "}
-                      + envio escalonado R$ 6,80 a R$ 27,90
-                    </span>
-                  </div>
-                  <div>
-                    <strong className="text-stone-800 block mb-0.5">TikTok Shop 2026:</strong>
-                    <span>
-                      &lt; R$ 50: {taxConfig.tiktokSfpEnabled !== false ? "16%" : "10%"} + R$ 4,00 · ≥ R$ 50:{" "}
-                      {taxConfig.tiktokSfpEnabled !== false ? "12%" : "6%"} + R$ 6,00
-                    </span>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
                 <div className="block">
                   <div className="flex items-center gap-1">

@@ -24,6 +24,18 @@ export type PricingGoalMode = "margin" | "profit";
 export type RoundingMode = "90" | "10" | "exact";
 export type MarginHealthZone = "healthy" | "warning" | "danger";
 export type MlListingType = "premium" | "classic";
+export type TrayPlanKey = "lancamento" | "crescimento" | "avancado" | "enterprise";
+export type SitePaymentProfile = "vindi_mix" | "vindi_pix" | "vindi_card" | "external_gateway";
+
+export interface TrayPlanFeeProfile {
+  key: TrayPlanKey;
+  label: string;
+  monthlyEstimateBrl: number;
+  /** Taxa percentual cobrada pela Tray sobre vendas integradas via Hub nos marketplaces (%) */
+  marketplaceHubPercent: number;
+  /** Taxa percentual cobrada pela Tray no Site ao usar gateway externo fora da Tray Pagamentos/Vindi (%) */
+  externalGatewayPercent: number;
+}
 
 export interface PricingTaxConfig {
   /** Imposto sobre faturamento (ex: Simples Nacional %) */
@@ -58,6 +70,12 @@ export interface PricingTaxConfig {
   mlListingType?: MlListingType;
   /** Indica se a loja participa do Programa de Frete (SFP +6%, teto R$ 50) no TikTok Shop */
   tiktokSfpEnabled?: boolean;
+  /** Plano contratado na Tray Commerce (define taxa de Hub em marketplaces e gateway externo) */
+  trayPlan?: TrayPlanKey;
+  /** Quando true (padrão), soma a taxa de Hub da Tray (0%–1,25%) nos marketplaces integrados */
+  includeTrayHubFee?: boolean;
+  /** Perfil de recebimento no Site próprio (Tray Pagamentos by Vindi ou Gateway Externo) */
+  sitePaymentProfile?: SitePaymentProfile;
 }
 
 export interface ChannelFeeRuleResolution {
@@ -164,7 +182,7 @@ export interface UnifiedMarketplaceSummary {
 export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   taxPercent: 5.0,
   siteGatewayPercent: 3.5,
-  siteFixedFee: 0.5,
+  siteFixedFee: 0.39,
   siteSubsidizedShipping: 0,
   shopeeCommissionPercent: 20.0,
   shopeeFixedFee: 4.5,
@@ -178,7 +196,132 @@ export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   useTieredMarketplaceRules: true,
   mlListingType: "premium",
   tiktokSfpEnabled: true,
+  trayPlan: "crescimento",
+  includeTrayHubFee: true,
+  sitePaymentProfile: "vindi_mix",
 };
+
+const TRAY_PLAN_CATALOG: Record<TrayPlanKey, TrayPlanFeeProfile> = {
+  lancamento: {
+    key: "lancamento",
+    label: "Lançamento",
+    monthlyEstimateBrl: 59,
+    marketplaceHubPercent: 1.25,
+    externalGatewayPercent: 1.25,
+  },
+  crescimento: {
+    key: "crescimento",
+    label: "Crescimento",
+    monthlyEstimateBrl: 159,
+    marketplaceHubPercent: 1.0,
+    externalGatewayPercent: 1.0,
+  },
+  avancado: {
+    key: "avancado",
+    label: "Avançado",
+    monthlyEstimateBrl: 449,
+    marketplaceHubPercent: 0.75,
+    externalGatewayPercent: 0.75,
+  },
+  enterprise: {
+    key: "enterprise",
+    label: "Ultra / Enterprise",
+    monthlyEstimateBrl: 1399,
+    marketplaceHubPercent: 0,
+    externalGatewayPercent: 0,
+  },
+};
+
+/**
+ * Retorna a tabela oficial de taxas de plataforma da Tray Commerce para o plano selecionado.
+ *
+ * @description
+ * Permite simular tanto o plano atual quanto futuras migrações conforme a loja cresce:
+ * - Lançamento: 1,25% (Hub marketplaces / gateway externo)
+ * - Crescimento: 1,00% (Hub marketplaces / gateway externo)
+ * - Avançado: 0,75% (Hub marketplaces / gateway externo)
+ * - Ultra / Enterprise: 0,00%
+ *
+ * @param {TrayPlanKey} [plan="crescimento"] - Chave do plano Tray contratado
+ * @returns {TrayPlanFeeProfile} Perfil tarifário oficial do plano
+ * @example
+ * resolveTrayPlanFees("avancado") // { marketplaceHubPercent: 0.75, ... }
+ * @since v4.7.0
+ * @category Pricing
+ */
+export function resolveTrayPlanFees(plan: TrayPlanKey = "crescimento"): TrayPlanFeeProfile {
+  return TRAY_PLAN_CATALOG[plan] ?? TRAY_PLAN_CATALOG.crescimento;
+}
+
+/**
+ * Resolve as taxas de pagamento e plataforma do Site próprio (Tray Commerce + Vindi/Gateway).
+ *
+ * @description
+ * Considera os 4 perfis operacionais na Tray:
+ * - `vindi_pix`: 0,95% com piso mínimo de R$ 1,60 por pedido (0% comissão Tray)
+ * - `vindi_card`: 3,5% + R$ 0,39 por pedido (0% comissão Tray)
+ * - `vindi_mix`: usa `siteGatewayPercent` + `siteFixedFee` configurados (0% comissão Tray)
+ * - `external_gateway`: soma ao gateway a taxa de gateway externo do plano Tray (0%–1,25%)
+ *
+ * @param {number} effectivePrice - Preço efetivo do pedido no Site (R$)
+ * @param {PricingTaxConfig} config - Configuração fiscal e de plano Tray
+ * @returns {ChannelFeeRuleResolution} Comissão percentual, taxa fixa, frete subsidiado e legenda
+ * @example
+ * resolveSite2026Fee(100, { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: "vindi_pix" })
+ * @since v4.7.0
+ * @category Pricing
+ */
+export function resolveSite2026Fee(
+  effectivePrice: number,
+  config: PricingTaxConfig,
+): ChannelFeeRuleResolution {
+  const profile = config.sitePaymentProfile ?? "vindi_mix";
+  const plan = resolveTrayPlanFees(config.trayPlan ?? "crescimento");
+
+  if (profile === "vindi_pix") {
+    const pixPctAmount = effectivePrice * 0.0095;
+    if (effectivePrice > 0 && pixPctAmount < 1.6) {
+      return {
+        commissionPercent: 0,
+        fixedFee: 1.6,
+        shippingCost: config.siteSubsidizedShipping,
+        ruleNote: `Tray ${plan.label} (0%) + Vindi Pix (piso mín. R$ 1,60)`,
+      };
+    }
+    return {
+      commissionPercent: 0.95,
+      fixedFee: 0,
+      shippingCost: config.siteSubsidizedShipping,
+      ruleNote: `Tray ${plan.label} (0%) + Vindi Pix 0,95%`,
+    };
+  }
+
+  if (profile === "vindi_card") {
+    return {
+      commissionPercent: 3.5,
+      fixedFee: 0.39,
+      shippingCost: config.siteSubsidizedShipping,
+      ruleNote: `Tray ${plan.label} (0%) + Vindi Cartão 3,5% + R$ 0,39`,
+    };
+  }
+
+  if (profile === "external_gateway") {
+    const totalPct = Number((config.siteGatewayPercent + plan.externalGatewayPercent).toFixed(2));
+    return {
+      commissionPercent: totalPct,
+      fixedFee: config.siteFixedFee,
+      shippingCost: config.siteSubsidizedShipping,
+      ruleNote: `Gateway ${config.siteGatewayPercent.toFixed(1)}% + Tray ${plan.label} ${plan.externalGatewayPercent.toFixed(2)}% + R$ ${config.siteFixedFee.toFixed(2)}`,
+    };
+  }
+
+  return {
+    commissionPercent: config.siteGatewayPercent,
+    fixedFee: config.siteFixedFee,
+    shippingCost: config.siteSubsidizedShipping,
+    ruleNote: `Tray ${plan.label} (0%) + Vindi Mix ${config.siteGatewayPercent.toFixed(1)}% + R$ ${config.siteFixedFee.toFixed(2)}`,
+  };
+}
 
 const CHANNEL_METADATA: Record<
   PricingChannelKey,
@@ -451,7 +594,12 @@ export function resolveChannelFeeRules(
   effectivePrice: number,
   config: PricingTaxConfig,
 ): ChannelFeeRuleResolution {
+  const useTiered = config.useTieredMarketplaceRules !== false;
+
   if (channel === "site") {
+    if (useTiered) {
+      return resolveSite2026Fee(effectivePrice, config);
+    }
     return {
       commissionPercent: config.siteGatewayPercent,
       fixedFee: config.siteFixedFee,
@@ -476,11 +624,20 @@ export function resolveChannelFeeRules(
     };
   }
 
-  const useTiered = config.useTieredMarketplaceRules !== false;
+  const withTrayHub = (base: ChannelFeeRuleResolution): ChannelFeeRuleResolution => {
+    if (!useTiered || config.includeTrayHubFee === false) return base;
+    const plan = resolveTrayPlanFees(config.trayPlan ?? "crescimento");
+    if (plan.marketplaceHubPercent <= 0) return base;
+    return {
+      ...base,
+      commissionPercent: Number((base.commissionPercent + plan.marketplaceHubPercent).toFixed(2)),
+      ruleNote: `${base.ruleNote} + Tray ${plan.label} ${plan.marketplaceHubPercent.toFixed(2)}%`,
+    };
+  };
 
   if (channel === "shopee") {
     if (useTiered) {
-      return resolveShopee2026Fee(effectivePrice);
+      return withTrayHub(resolveShopee2026Fee(effectivePrice));
     }
     return {
       commissionPercent: config.shopeeCommissionPercent,
@@ -492,7 +649,7 @@ export function resolveChannelFeeRules(
 
   if (channel === "mercadolivre") {
     if (useTiered) {
-      return resolveMercadoLivre2026Fee(effectivePrice, config.mlListingType ?? "premium");
+      return withTrayHub(resolveMercadoLivre2026Fee(effectivePrice, config.mlListingType ?? "premium"));
     }
     if (effectivePrice >= 79) {
       return {
@@ -511,7 +668,7 @@ export function resolveChannelFeeRules(
   }
 
   if (useTiered) {
-    return resolveTikTok2026Fee(effectivePrice, config.tiktokSfpEnabled !== false);
+    return withTrayHub(resolveTikTok2026Fee(effectivePrice, config.tiktokSfpEnabled !== false));
   }
   return {
     commissionPercent: config.tiktokCommissionPercent,
@@ -564,6 +721,12 @@ function getChannelTierBands(
       { minEff: 0.01, maxEff: 49.99, probeEff: 35 },
       { minEff: 50, maxEff: 833.33, probeEff: 120 },
       { minEff: 833.34, maxEff: Infinity, probeEff: 900 },
+    ];
+  }
+  if (channel === "site" && (config.sitePaymentProfile ?? "vindi_mix") === "vindi_pix") {
+    return [
+      { minEff: 0.01, maxEff: 168.42, probeEff: 80 },
+      { minEff: 168.43, maxEff: Infinity, probeEff: 250 },
     ];
   }
   return [{ minEff: 0.01, maxEff: Infinity, probeEff: 50 }];
