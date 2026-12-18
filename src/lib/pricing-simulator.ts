@@ -3,9 +3,10 @@
  *
  * @description
  * Calcula preços ideais por meta de margem (%) ou lucro líquido (R$), realiza raio-X
- * reverso de preços definidos pelo usuário, detecta automaticamente a armadilha do degrau
- * de R$ 79,00 do Mercado Livre (frete grátis obrigatório) e propõe o Preço Único Unificado
- * para todos os marketplaces.
+ * reverso de preços definidos pelo usuário, aplica automaticamente as tabelas oficiais
+ * escalonadas de 2026 (Shopee CNPJ 4 faixas, Mercado Livre Clássico/Premium + envio
+ * escalonado e TikTok Shop com/sem SFP), detecta armadilhas de degrau (ML R$ 79 e
+ * Shopee R$ 80 / R$ 100) e propõe o Preço Único Unificado para todos os marketplaces.
  *
  * @category Pricing
  * @since v3.5.0
@@ -22,6 +23,7 @@ export type PricingChannelKey =
 export type PricingGoalMode = "margin" | "profit";
 export type RoundingMode = "90" | "10" | "exact";
 export type MarginHealthZone = "healthy" | "warning" | "danger";
+export type MlListingType = "premium" | "classic";
 
 export interface PricingTaxConfig {
   /** Imposto sobre faturamento (ex: Simples Nacional %) */
@@ -32,24 +34,37 @@ export interface PricingTaxConfig {
   siteFixedFee: number;
   /** Frete subsidiado pela loja na Loja Virtual (R$) */
   siteSubsidizedShipping: number;
-  /** Comissão total da Shopee com programa Frete Grátis (%) */
+  /** Comissão base da Shopee na 1ª faixa até R$ 79,99 ou modo manual (%) */
   shopeeCommissionPercent: number;
-  /** Taxa fixa por item/anúncio vendido na Shopee (R$) */
+  /** Taxa fixa base da Shopee na 1ª faixa até R$ 79,99 ou modo manual (R$) */
   shopeeFixedFee: number;
-  /** Comissão do Mercado Livre (%) */
+  /** Comissão base do Mercado Livre em modo manual (%) */
   mlCommissionPercent: number;
-  /** Taxa fixa do Mercado Livre para anúncios abaixo de R$ 79 (R$) */
+  /** Custo operacional/envio do Mercado Livre abaixo de R$ 79 em modo manual (R$) */
   mlFixedFeeUnder79: number;
-  /** Custo médio de frete grátis obrigatório no Mercado Livre para anúncios >= R$ 79 (R$) */
+  /** Custo médio de frete grátis obrigatório no Mercado Livre >= R$ 79 em modo manual (R$) */
   mlFreeShippingOver79: number;
-  /** Comissão do TikTok Shop (%) */
+  /** Comissão base do TikTok Shop em modo manual (%) */
   tiktokCommissionPercent: number;
-  /** Taxa fixa de transação do TikTok Shop (R$) */
+  /** Taxa fixa base do TikTok Shop em modo manual (R$) */
   tiktokFixedFee: number;
   /** Desconto padrão do Grupo VIP sobre o preço do Site (%) */
   vipDiscountPercent: number;
   /** Desconto padrão do Atacado sobre o preço do Site (%) */
   atacadoDiscountPercent: number;
+  /** Quando true (padrão), aplica automaticamente as faixas oficiais 2026 de Shopee, ML e TikTok */
+  useTieredMarketplaceRules?: boolean;
+  /** Tipo de anúncio no Mercado Livre: "premium" (16,5%/13,5%) ou "classic" (11,5%/10,5%) */
+  mlListingType?: MlListingType;
+  /** Indica se a loja participa do Programa de Frete (SFP +6%, teto R$ 50) no TikTok Shop */
+  tiktokSfpEnabled?: boolean;
+}
+
+export interface ChannelFeeRuleResolution {
+  commissionPercent: number;
+  fixedFee: number;
+  shippingCost: number;
+  ruleNote: string;
 }
 
 export interface PricingSimulationInput {
@@ -126,11 +141,24 @@ export interface MlThresholdTrapAlert {
   profitGainIfLowered: number;
 }
 
+export interface ShopeeThresholdTrapAlert {
+  triggered: boolean;
+  thresholdLabel: string;
+  currentPrice: number;
+  currentNetProfit: number;
+  currentMarginPercent: number;
+  alternativePrice: number;
+  alternativeNetProfit: number;
+  alternativeMarginPercent: number;
+  profitGainIfLowered: number;
+}
+
 export interface UnifiedMarketplaceSummary {
   unifiedPrice: number;
   limitingChannelLabel: string;
   results: ChannelSimulationResult[];
   mlTrapAlert: MlThresholdTrapAlert | null;
+  shopeeTrapAlert: ShopeeThresholdTrapAlert | null;
 }
 
 export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
@@ -140,13 +168,16 @@ export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   siteSubsidizedShipping: 0,
   shopeeCommissionPercent: 20.0,
   shopeeFixedFee: 4.5,
-  mlCommissionPercent: 19.0,
-  mlFixedFeeUnder79: 6.5,
-  mlFreeShippingOver79: 21.5,
-  tiktokCommissionPercent: 7.0,
-  tiktokFixedFee: 2.0,
+  mlCommissionPercent: 16.5,
+  mlFixedFeeUnder79: 9.43,
+  mlFreeShippingOver79: 21.78,
+  tiktokCommissionPercent: 12.0,
+  tiktokFixedFee: 6.0,
   vipDiscountPercent: 10.0,
   atacadoDiscountPercent: 15.0,
+  useTieredMarketplaceRules: true,
+  mlListingType: "premium",
+  tiktokSfpEnabled: true,
 };
 
 const CHANNEL_METADATA: Record<
@@ -201,18 +232,225 @@ export function applyCommercialRounding(rawPrice: number, mode: RoundingMode): n
 }
 
 /**
- * Retorna as alíquotas e taxas fixas aplicáveis a um canal para um preço efetivo.
+ * Resolve a faixa oficial 2026 de comissão e taxa fixa da Shopee Brasil (CNPJ — Artigo 26839).
+ *
+ * @description
+ * Aplica as faixas escalonadas por preço do item:
+ * - `< R$ 9,00`: 20% + taxa fixa equivalente a 50% do preço do produto
+ * - `R$ 9,00 a R$ 79,99`: 20% + R$ 4,50
+ * - `R$ 80,00 a R$ 99,99`: 14% + R$ 16,00 (com subsídio Pix 5% pago pela Shopee)
+ * - `R$ 100,00 a R$ 199,99`: 14% + R$ 20,00 (com subsídio Pix 5% pago pela Shopee)
+ * - `≥ R$ 200,00`: 14% + R$ 26,00 (com subsídio Pix 5%–8% pago pela Shopee)
+ *
+ * @param {number} effectivePrice - Preço unitário efetivo do item/anúncio (R$)
+ * @returns {ChannelFeeRuleResolution} Comissão percentual, taxa fixa e descrição da faixa
+ * @example
+ * resolveShopee2026Fee(129.9) // { commissionPercent: 14, fixedFee: 20, shippingCost: 0, ... }
+ * @since v4.6.0
+ * @category Pricing
  */
-function resolveChannelFeeRules(
+export function resolveShopee2026Fee(effectivePrice: number): ChannelFeeRuleResolution {
+  if (effectivePrice > 0 && effectivePrice < 9) {
+    const halfFee = Number((effectivePrice * 0.5).toFixed(2));
+    return {
+      commissionPercent: 20.0,
+      fixedFee: halfFee,
+      shippingCost: 0,
+      ruleNote: `Shopee 2026 (< R$ 9): 20% + 50% fixa (R$ ${halfFee.toFixed(2)})`,
+    };
+  }
+  if (effectivePrice < 80) {
+    return {
+      commissionPercent: 20.0,
+      fixedFee: 4.5,
+      shippingCost: 0,
+      ruleNote: "Shopee 2026 (até R$ 79,99): 20% + R$ 4,50 fixa",
+    };
+  }
+  if (effectivePrice < 100) {
+    return {
+      commissionPercent: 14.0,
+      fixedFee: 16.0,
+      shippingCost: 0,
+      ruleNote: "Shopee 2026 (R$ 80–99,99): 14% + R$ 16,00 fixa",
+    };
+  }
+  if (effectivePrice < 200) {
+    return {
+      commissionPercent: 14.0,
+      fixedFee: 20.0,
+      shippingCost: 0,
+      ruleNote: "Shopee 2026 (R$ 100–199,99): 14% + R$ 20,00 fixa",
+    };
+  }
+  return {
+    commissionPercent: 14.0,
+    fixedFee: 26.0,
+    shippingCost: 0,
+    ruleNote: "Shopee 2026 (≥ R$ 200): 14% + R$ 26,00 fixa",
+  };
+}
+
+/**
+ * Resolve a faixa oficial 2026 do Mercado Livre Brasil para a categoria Casa/Mesa Posta (300g–500g).
+ *
+ * @description
+ * Reflete a tabela ao vivo da conta Mesa & Graça (`MLB186057`):
+ * - Comissão Premium: 16,5% até R$ 149,99 | 13,5% a partir de R$ 150,00
+ * - Comissão Clássico: 11,5% até R$ 149,99 | 10,5% a partir de R$ 150,00
+ * - Custo operacional/envio escalonado por faixa de preço (`R$ 6,80` a `R$ 27,90`).
+ *
+ * @param {number} effectivePrice - Preço unitário efetivo do anúncio (R$)
+ * @param {MlListingType} [listingType="premium"] - Modalidade Clássico ou Premium
+ * @returns {ChannelFeeRuleResolution} Comissão percentual, custo operacional/frete e descrição
+ * @example
+ * resolveMercadoLivre2026Fee(159.9, "premium") // 13.5% + R$ 24.54 frete
+ * @since v4.6.0
+ * @category Pricing
+ */
+export function resolveMercadoLivre2026Fee(
+  effectivePrice: number,
+  listingType: MlListingType = "premium",
+): ChannelFeeRuleResolution {
+  const isClassic = listingType === "classic";
+  const label = isClassic ? "Clássico" : "Premium";
+  const commPct =
+    effectivePrice >= 150 ? (isClassic ? 10.5 : 13.5) : isClassic ? 11.5 : 16.5;
+
+  if (effectivePrice < 19) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 6.8,
+      shippingCost: 0,
+      ruleNote: `ML 2026 ${label} (< R$ 19): ${commPct.toFixed(1)}% + R$ 6,80 envio`,
+    };
+  }
+  if (effectivePrice < 49) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 7.94,
+      shippingCost: 0,
+      ruleNote: `ML 2026 ${label} (R$ 19–48,99): ${commPct.toFixed(1)}% + R$ 7,94 envio`,
+    };
+  }
+  if (effectivePrice < 79) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 9.43,
+      shippingCost: 0,
+      ruleNote: `ML 2026 ${label} (R$ 49–78,99): ${commPct.toFixed(1)}% + R$ 9,43 envio`,
+    };
+  }
+  if (effectivePrice < 100) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 0,
+      shippingCost: 16.62,
+      ruleNote: `ML 2026 ${label} (R$ 79–99,99): ${commPct.toFixed(1)}% + R$ 16,62 frete`,
+    };
+  }
+  if (effectivePrice < 120) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 0,
+      shippingCost: 19.38,
+      ruleNote: `ML 2026 ${label} (R$ 100–119,99): ${commPct.toFixed(1)}% + R$ 19,38 frete`,
+    };
+  }
+  if (effectivePrice < 150) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 0,
+      shippingCost: 21.78,
+      ruleNote: `ML 2026 ${label} (R$ 120–149,99): ${commPct.toFixed(1)}% + R$ 21,78 frete`,
+    };
+  }
+  if (effectivePrice < 200) {
+    return {
+      commissionPercent: commPct,
+      fixedFee: 0,
+      shippingCost: 24.54,
+      ruleNote: `ML 2026 ${label} (R$ 150–199,99): ${commPct.toFixed(1)}% + R$ 24,54 frete`,
+    };
+  }
+  return {
+    commissionPercent: commPct,
+    fixedFee: 0,
+    shippingCost: 27.9,
+    ruleNote: `ML 2026 ${label} (≥ R$ 200): ${commPct.toFixed(1)}% + R$ 27,90 frete`,
+  };
+}
+
+/**
+ * Resolve a faixa oficial 2026 do TikTok Shop Brasil (Casa & Decoração).
+ *
+ * @description
+ * - `< R$ 50,00`: 10% comissão + R$ 4,00 taxa fixa (+ 6% Programa de Frete SFP, teto R$ 50)
+ * - `≥ R$ 50,00`: 6% comissão + R$ 6,00 taxa fixa (+ 6% Programa de Frete SFP, teto R$ 50)
+ *
+ * @param {number} effectivePrice - Preço unitário efetivo do item (R$)
+ * @param {boolean} [sfpEnabled=true] - Participação no Programa de Frete (SFP +6%)
+ * @returns {ChannelFeeRuleResolution} Comissão percentual, taxa fixa, frete SFP excedente e descrição
+ * @example
+ * resolveTikTok2026Fee(120, true) // 12% + R$ 6.00
+ * @since v4.6.0
+ * @category Pricing
+ */
+export function resolveTikTok2026Fee(
+  effectivePrice: number,
+  sfpEnabled = true,
+): ChannelFeeRuleResolution {
+  const isUnder50 = effectivePrice < 50;
+  const baseComm = isUnder50 ? 10.0 : 6.0;
+  const fixedFee = isUnder50 ? 4.0 : 6.0;
+  const rangeLabel = isUnder50 ? "< R$ 50" : "≥ R$ 50";
+
+  if (!sfpEnabled) {
+    return {
+      commissionPercent: baseComm,
+      fixedFee,
+      shippingCost: 0,
+      ruleNote: `TikTok 2026 (${rangeLabel}, sem SFP): ${baseComm.toFixed(0)}% + R$ ${fixedFee.toFixed(2)}`,
+    };
+  }
+
+  // SFP cobra 6% com teto de R$ 50 por item (teto atingido acima de R$ 833,33)
+  const sfpRaw = effectivePrice * 0.06;
+  if (sfpRaw > 50) {
+    return {
+      commissionPercent: baseComm,
+      fixedFee,
+      shippingCost: 50.0,
+      ruleNote: `TikTok 2026 (${rangeLabel}): ${baseComm.toFixed(0)}% + R$ ${fixedFee.toFixed(2)} + SFP teto R$ 50`,
+    };
+  }
+
+  const totalPct = baseComm + 6.0;
+  return {
+    commissionPercent: totalPct,
+    fixedFee,
+    shippingCost: 0,
+    ruleNote: `TikTok 2026 (${rangeLabel}, c/ SFP): ${totalPct.toFixed(0)}% (${baseComm.toFixed(0)}%+6%) + R$ ${fixedFee.toFixed(2)}`,
+  };
+}
+
+/**
+ * Retorna as alíquotas e taxas fixas aplicáveis a um canal para um preço efetivo.
+ *
+ * @param {PricingChannelKey} channel - Canal de venda
+ * @param {number} effectivePrice - Preço efetivo após desconto comercial (R$)
+ * @param {PricingTaxConfig} config - Configuração fiscal e de tarifas
+ * @returns {ChannelFeeRuleResolution} Regras aplicadas ao preço informado
+ * @example
+ * resolveChannelFeeRules("shopee", 129.9, DEFAULT_PRICING_TAX_CONFIG)
+ * @since v4.6.0
+ * @category Pricing
+ */
+export function resolveChannelFeeRules(
   channel: PricingChannelKey,
   effectivePrice: number,
   config: PricingTaxConfig,
-): {
-  commissionPercent: number;
-  fixedFee: number;
-  shippingCost: number;
-  ruleNote: string;
-} {
+): ChannelFeeRuleResolution {
   if (channel === "site") {
     return {
       commissionPercent: config.siteGatewayPercent,
@@ -237,7 +475,13 @@ function resolveChannelFeeRules(
       ruleNote: `Venda B2B (${config.atacadoDiscountPercent.toFixed(0)}% OFF sobre Site)`,
     };
   }
+
+  const useTiered = config.useTieredMarketplaceRules !== false;
+
   if (channel === "shopee") {
+    if (useTiered) {
+      return resolveShopee2026Fee(effectivePrice);
+    }
     return {
       commissionPercent: config.shopeeCommissionPercent,
       fixedFee: config.shopeeFixedFee,
@@ -245,7 +489,11 @@ function resolveChannelFeeRules(
       ruleNote: `${config.shopeeCommissionPercent.toFixed(1)}% + R$ ${config.shopeeFixedFee.toFixed(2)} taxa fixa`,
     };
   }
+
   if (channel === "mercadolivre") {
+    if (useTiered) {
+      return resolveMercadoLivre2026Fee(effectivePrice, config.mlListingType ?? "premium");
+    }
     if (effectivePrice >= 79) {
       return {
         commissionPercent: config.mlCommissionPercent,
@@ -261,6 +509,10 @@ function resolveChannelFeeRules(
       ruleNote: `${config.mlCommissionPercent.toFixed(1)}% + R$ ${config.mlFixedFeeUnder79.toFixed(2)} taxa fixa (< R$ 79)`,
     };
   }
+
+  if (useTiered) {
+    return resolveTikTok2026Fee(effectivePrice, config.tiktokSfpEnabled !== false);
+  }
   return {
     commissionPercent: config.tiktokCommissionPercent,
     fixedFee: config.tiktokFixedFee,
@@ -270,7 +522,55 @@ function resolveChannelFeeRules(
 }
 
 /**
- * Calcula o preço mínimo de empate (lucro líquido = R$ 0) para o canal.
+ * Retorna os pontos mínimos e representativos de cada faixa de preço do canal para o solver exato.
+ */
+function getChannelTierBands(
+  channel: PricingChannelKey,
+  config: PricingTaxConfig,
+): Array<{ minEff: number; maxEff: number; probeEff: number }> {
+  const useTiered = config.useTieredMarketplaceRules !== false;
+  if (!useTiered) {
+    if (channel === "mercadolivre") {
+      return [
+        { minEff: 0.01, maxEff: 78.99, probeEff: 50 },
+        { minEff: 79, maxEff: Infinity, probeEff: 120 },
+      ];
+    }
+    return [{ minEff: 0.01, maxEff: Infinity, probeEff: 50 }];
+  }
+
+  if (channel === "shopee") {
+    return [
+      { minEff: 9, maxEff: 79.99, probeEff: 50 },
+      { minEff: 80, maxEff: 99.99, probeEff: 90 },
+      { minEff: 100, maxEff: 199.99, probeEff: 140 },
+      { minEff: 200, maxEff: Infinity, probeEff: 250 },
+    ];
+  }
+  if (channel === "mercadolivre") {
+    return [
+      { minEff: 0.01, maxEff: 18.99, probeEff: 15 },
+      { minEff: 19, maxEff: 48.99, probeEff: 35 },
+      { minEff: 49, maxEff: 78.99, probeEff: 65 },
+      { minEff: 79, maxEff: 99.99, probeEff: 89 },
+      { minEff: 100, maxEff: 119.99, probeEff: 110 },
+      { minEff: 120, maxEff: 149.99, probeEff: 135 },
+      { minEff: 150, maxEff: 199.99, probeEff: 170 },
+      { minEff: 200, maxEff: Infinity, probeEff: 240 },
+    ];
+  }
+  if (channel === "tiktok") {
+    return [
+      { minEff: 0.01, maxEff: 49.99, probeEff: 35 },
+      { minEff: 50, maxEff: 833.33, probeEff: 120 },
+      { minEff: 833.34, maxEff: Infinity, probeEff: 900 },
+    ];
+  }
+  return [{ minEff: 0.01, maxEff: Infinity, probeEff: 50 }];
+}
+
+/**
+ * Calcula o preço mínimo de empate (lucro líquido = R$ 0) considerando todas as faixas do canal.
  */
 function computeChannelBreakEven(
   channel: PricingChannelKey,
@@ -282,22 +582,35 @@ function computeChannelBreakEven(
   const couponFactor = Math.max(0.05, 1 - couponPercent / 100);
   const taxRate = config.taxPercent / 100;
   const adsRate = adsPercent / 100;
+  const bands = getChannelTierBands(channel, config);
 
-  if (channel === "mercadolivre") {
-    const mlRate = config.mlCommissionPercent / 100;
-    const denom = Math.max(0.05, 1 - mlRate - taxRate - adsRate);
-    const under79Eff = (totalCost + config.mlFixedFeeUnder79) / denom;
-    if (under79Eff < 79) {
-      return Number((under79Eff / couponFactor).toFixed(2));
+  let bestBreakEven = Infinity;
+  for (const band of bands) {
+    const rules = resolveChannelFeeRules(channel, band.probeEff, config);
+    const denom = Math.max(0.05, 1 - rules.commissionPercent / 100 - taxRate - adsRate);
+    const rawEff = (totalCost + rules.fixedFee + rules.shippingCost) / denom;
+    const clampedEff = Math.max(band.minEff, rawEff);
+    if (clampedEff <= band.maxEff) {
+      const checkRules = resolveChannelFeeRules(channel, clampedEff, config);
+      const net =
+        clampedEff * (1 - checkRules.commissionPercent / 100 - taxRate - adsRate) -
+        totalCost -
+        checkRules.fixedFee -
+        checkRules.shippingCost;
+      if (net >= -0.02 && clampedEff < bestBreakEven) {
+        bestBreakEven = clampedEff;
+      }
     }
-    const over79Eff = (totalCost + config.mlFreeShippingOver79) / denom;
-    return Number((over79Eff / couponFactor).toFixed(2));
   }
 
-  const rules = resolveChannelFeeRules(channel, 50, config);
-  const denom = Math.max(0.05, 1 - rules.commissionPercent / 100 - taxRate - adsRate);
-  const effBreakEven = (totalCost + rules.fixedFee + rules.shippingCost) / denom;
-  return Number((effBreakEven / couponFactor).toFixed(2));
+  if (!Number.isFinite(bestBreakEven)) {
+    const last = bands[bands.length - 1];
+    const rules = resolveChannelFeeRules(channel, last.probeEff, config);
+    const denom = Math.max(0.05, 1 - rules.commissionPercent / 100 - taxRate - adsRate);
+    bestBreakEven = (totalCost + rules.fixedFee + rules.shippingCost) / denom;
+  }
+
+  return Number((bestBreakEven / couponFactor).toFixed(2));
 }
 
 /**
@@ -313,7 +626,7 @@ function computeChannelBreakEven(
  * @param {PricingSimulationInput} input - Parâmetros de custo, cupons, Ads e taxas
  * @returns {ChannelSimulationResult} Resultado financeiro detalhado do canal
  * @example
- * const res = evaluateChannelPrice("shopee", 49.90, input);
+ * const res = evaluateChannelPrice("shopee", 129.90, input);
  * @since v3.5.0
  * @category Pricing
  */
@@ -379,12 +692,13 @@ export function evaluateChannelPrice(
 }
 
 /**
- * Calcula o preço sugerido ideal para um canal atingir a meta de margem (%) ou lucro (R$).
+ * Calcula o preço sugerido ideal para um canal atingir a meta de margem (%) ou lucro (R$),
+ * resolvendo automaticamente todas as faixas oficiais de 2026.
  *
  * @param {PricingChannelKey} channel - Canal alvo
  * @param {PricingSimulationInput} input - Parâmetros da simulação
- * @param {number} [siteReferencePrice] - Preço do Site (usado como base para Atacado quando aplicável)
- * @returns {number} Preço sugerido já arredondado segundo `input.roundingMode`
+ * @param {number} [siteReferencePrice] - Preço do Site (usado como base para VIP/Atacado)
+ * @returns {number} Menor preço comercial válido que atinge a meta na sua faixa real
  * @since v3.5.0
  * @category Pricing
  */
@@ -429,23 +743,35 @@ export function calculateSuggestedPriceForChannel(
     return eff / couponFactor;
   };
 
-  if (channel === "mercadolivre") {
-    const under79Raw = solveRaw(input.config.mlCommissionPercent, input.config.mlFixedFeeUnder79, 0);
-    const under79Rounded = applyCommercialRounding(under79Raw, input.roundingMode);
-    if (under79Rounded * couponFactor < 79) {
-      return under79Rounded;
+  const meetsGoal = (res: ChannelSimulationResult): boolean =>
+    input.goalMode === "profit"
+      ? res.netProfit >= input.targetProfitBrl - 0.01
+      : res.netMarginPercent >= targetMargin - 0.05;
+
+  const bands = getChannelTierBands(channel, input.config);
+  let bestCandidate = Infinity;
+
+  for (const band of bands) {
+    const rules = resolveChannelFeeRules(channel, band.probeEff, input.config);
+    const raw = solveRaw(rules.commissionPercent, rules.fixedFee, rules.shippingCost);
+    const minListing = band.minEff / couponFactor;
+    const candidate = applyCommercialRounding(Math.max(minListing, raw), input.roundingMode);
+    const evaluated = evaluateChannelPrice(channel, candidate, input);
+    if (meetsGoal(evaluated) && candidate < bestCandidate) {
+      bestCandidate = candidate;
     }
-    const over79Raw = solveRaw(
-      input.config.mlCommissionPercent,
-      0,
-      input.config.mlFreeShippingOver79,
-    );
-    return applyCommercialRounding(Math.max(79, over79Raw), input.roundingMode);
   }
 
-  const rules = resolveChannelFeeRules(channel, 50, input.config);
-  const raw = solveRaw(rules.commissionPercent, rules.fixedFee, rules.shippingCost);
-  return applyCommercialRounding(raw, input.roundingMode);
+  if (Number.isFinite(bestCandidate)) {
+    return bestCandidate;
+  }
+
+  const last = bands[bands.length - 1];
+  const lastRules = resolveChannelFeeRules(channel, last.probeEff, input.config);
+  return applyCommercialRounding(
+    solveRaw(lastRules.commissionPercent, lastRules.fixedFee, lastRules.shippingCost),
+    input.roundingMode,
+  );
 }
 
 /**
@@ -488,11 +814,57 @@ export function detectMlThresholdTrap(
 }
 
 /**
+ * Detecta se um preço na Shopee 2026 caiu na armadilha dos degraus de R$ 80,00 ou R$ 100,00,
+ * onde a taxa fixa salta de R$ 4,50 para R$ 16,00 (ou de R$ 16,00 para R$ 20,00).
+ *
+ * @param {number} shopeeListingPrice - Preço anunciado na Shopee
+ * @param {PricingSimulationInput} input - Parâmetros da simulação
+ * @returns {ShopeeThresholdTrapAlert | null} Alerta quando reduzir para R$ 79,90 ou R$ 99,90 aumenta o lucro
+ * @since v4.6.0
+ * @category Pricing
+ */
+export function detectShopeeThresholdTrap(
+  shopeeListingPrice: number,
+  input: PricingSimulationInput,
+): ShopeeThresholdTrapAlert | null {
+  if (input.config.useTieredMarketplaceRules === false) {
+    return null;
+  }
+
+  const current = evaluateChannelPrice("shopee", shopeeListingPrice, input);
+  const candidates: Array<{ min: number; max: number; alt: number; label: string }> = [
+    { min: 80, max: 95, alt: 79.9, label: "R$ 80,00 (fixa salta de R$ 4,50 para R$ 16,00)" },
+    { min: 100, max: 112, alt: 99.9, label: "R$ 100,00 (fixa salta de R$ 16,00 para R$ 20,00)" },
+  ];
+
+  for (const c of candidates) {
+    if (current.effectivePrice >= c.min && current.effectivePrice <= c.max) {
+      const alt = evaluateChannelPrice("shopee", c.alt, input);
+      const gain = Number((alt.netProfit - current.netProfit).toFixed(2));
+      if (gain > 0.5) {
+        return {
+          triggered: true,
+          thresholdLabel: c.label,
+          currentPrice: current.suggestedPrice,
+          currentNetProfit: current.netProfit,
+          currentMarginPercent: current.netMarginPercent,
+          alternativePrice: c.alt,
+          alternativeNetProfit: alt.netProfit,
+          alternativeMarginPercent: alt.netMarginPercent,
+          profitGainIfLowered: gain,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Executa a simulação completa omnichannel (todos os 6 canais + Preço Único Unificado de Marketplace).
  *
  * @param {PricingSimulationInput} input - Configuração e metas da simulação
  * @param {Partial<Record<PricingChannelKey, number>>} [customPrices] - Preços manuais opcionais (Modo Raio-X Reverso)
- * @returns Resultado consolidado por canal e resumo unificado de marketplace
+ * @returns Resultado consolidado por canal, resumo unificado de marketplace e alertas de degrau
  * @example
  * const sim = runOmnichannelSimulation(input);
  * @since v3.5.0
@@ -505,6 +877,7 @@ export function runOmnichannelSimulation(
   channels: ChannelSimulationResult[];
   unifiedMarketplace: UnifiedMarketplaceSummary;
   mlTrapAlert: MlThresholdTrapAlert | null;
+  shopeeTrapAlert: ShopeeThresholdTrapAlert | null;
 } {
   const sitePrice =
     customPrices?.site != null
@@ -540,8 +913,13 @@ export function runOmnichannelSimulation(
   );
 
   const mlResult = channels.find((c) => c.channel === "mercadolivre");
+  const shopeeResult = channels.find((c) => c.channel === "shopee");
   const mlTrapAlert = mlResult ? detectMlThresholdTrap(mlResult.suggestedPrice, input) : null;
+  const shopeeTrapAlert = shopeeResult
+    ? detectShopeeThresholdTrap(shopeeResult.suggestedPrice, input)
+    : null;
   const unifiedTrapAlert = detectMlThresholdTrap(unifiedPrice, input);
+  const unifiedShopeeTrapAlert = detectShopeeThresholdTrap(unifiedPrice, input);
 
   return {
     channels,
@@ -550,7 +928,9 @@ export function runOmnichannelSimulation(
       limitingChannelLabel: limiting?.label || "Mercado Livre",
       results: unifiedBreakdown,
       mlTrapAlert: unifiedTrapAlert,
+      shopeeTrapAlert: unifiedShopeeTrapAlert,
     },
     mlTrapAlert,
+    shopeeTrapAlert,
   };
 }

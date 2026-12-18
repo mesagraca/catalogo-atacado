@@ -4,9 +4,13 @@ import {
   DEFAULT_PRICING_TAX_CONFIG,
   applyCommercialRounding,
   classifyMarginHealth,
+  resolveShopee2026Fee,
+  resolveMercadoLivre2026Fee,
+  resolveTikTok2026Fee,
   evaluateChannelPrice,
   calculateSuggestedPriceForChannel,
   detectMlThresholdTrap,
+  detectShopeeThresholdTrap,
   runOmnichannelSimulation,
 } from "../src/lib/pricing-simulator.ts";
 
@@ -39,14 +43,89 @@ test("classifyMarginHealth classifica semáforo corretamente (>=30 verde, 20-29.
   assert.equal(classifyMarginHealth(-5), "danger");
 });
 
-test("calculateSuggestedPriceForChannel atinge ou supera a margem alvo no Site e Shopee", () => {
-  const sitePrice = calculateSuggestedPriceForChannel("site", baseInput);
-  const siteEval = evaluateChannelPrice("site", sitePrice, baseInput);
-  assert.ok(siteEval.netMarginPercent >= 40, `Esperado >= 40%, veio ${siteEval.netMarginPercent}%`);
+test("resolveShopee2026Fee aplica todas as 4 faixas oficiais CNPJ 2026 (+ regra < R$ 9)", () => {
+  assert.equal(resolveShopee2026Fee(6).fixedFee, 3.0);
+  assert.deepEqual(
+    { c: resolveShopee2026Fee(79.99).commissionPercent, f: resolveShopee2026Fee(79.99).fixedFee },
+    { c: 20, f: 4.5 },
+  );
+  assert.deepEqual(
+    { c: resolveShopee2026Fee(80).commissionPercent, f: resolveShopee2026Fee(80).fixedFee },
+    { c: 14, f: 16 },
+  );
+  assert.deepEqual(
+    { c: resolveShopee2026Fee(120).commissionPercent, f: resolveShopee2026Fee(120).fixedFee },
+    { c: 14, f: 20 },
+  );
+  assert.deepEqual(
+    { c: resolveShopee2026Fee(220).commissionPercent, f: resolveShopee2026Fee(220).fixedFee },
+    { c: 14, f: 26 },
+  );
+});
 
-  const shopeePrice = calculateSuggestedPriceForChannel("shopee", baseInput);
-  const shopeeEval = evaluateChannelPrice("shopee", shopeePrice, baseInput);
-  assert.ok(shopeeEval.netMarginPercent >= 30, `Esperado >= 30%, veio ${shopeeEval.netMarginPercent}%`);
+test("resolveMercadoLivre2026Fee reflete faixas reais da conta MESAEGRACA (Premium/Clássico + degrau R$ 150)", () => {
+  const p60 = resolveMercadoLivre2026Fee(60, "premium");
+  assert.equal(p60.commissionPercent, 16.5);
+  assert.equal(p60.fixedFee, 9.43);
+  assert.equal(p60.shippingCost, 0);
+
+  const p149 = resolveMercadoLivre2026Fee(149.9, "premium");
+  const p150 = resolveMercadoLivre2026Fee(150, "premium");
+  assert.equal(p149.commissionPercent, 16.5);
+  assert.equal(p149.shippingCost, 21.78);
+  assert.equal(p150.commissionPercent, 13.5);
+  assert.equal(p150.shippingCost, 24.54);
+
+  // R$ 150 paga menos taxas totais que R$ 149,90 por conta da queda de -3 p.p. na comissão
+  const fee149 = 149.9 * (p149.commissionPercent / 100) + p149.shippingCost;
+  const fee150 = 150 * (p150.commissionPercent / 100) + p150.shippingCost;
+  assert.ok(fee150 < fee149, `Esperado taxa em R$ 150 (${fee150}) < R$ 149,90 (${fee149})`);
+
+  const c200 = resolveMercadoLivre2026Fee(200, "classic");
+  assert.equal(c200.commissionPercent, 10.5);
+  assert.equal(c200.shippingCost, 27.9);
+});
+
+test("resolveTikTok2026Fee aplica faixas < R$ 50 e >= R$ 50 com e sem SFP (+6% teto R$ 50)", () => {
+  const u50Sfp = resolveTikTok2026Fee(40, true);
+  assert.equal(u50Sfp.commissionPercent, 16);
+  assert.equal(u50Sfp.fixedFee, 4);
+
+  const o50Sfp = resolveTikTok2026Fee(120, true);
+  assert.equal(o50Sfp.commissionPercent, 12);
+  assert.equal(o50Sfp.fixedFee, 6);
+
+  const o50NoSfp = resolveTikTok2026Fee(120, false);
+  assert.equal(o50NoSfp.commissionPercent, 6);
+  assert.equal(o50NoSfp.fixedFee, 6);
+
+  const capSfp = resolveTikTok2026Fee(1000, true);
+  assert.equal(capSfp.commissionPercent, 6);
+  assert.equal(capSfp.shippingCost, 50);
+});
+
+test("calculateSuggestedPriceForChannel atinge ou supera a margem alvo no Site, Shopee, ML e TikTok", () => {
+  for (const ch of ["site", "shopee", "mercadolivre", "tiktok"]) {
+    const target = ch === "site" ? 40 : 30;
+    const price = calculateSuggestedPriceForChannel(ch, baseInput);
+    const ev = evaluateChannelPrice(ch, price, baseInput);
+    assert.ok(
+      ev.netMarginPercent >= target - 0.05,
+      `Canal ${ch}: esperado >= ${target}%, veio ${ev.netMarginPercent}% (preço R$ ${price})`,
+    );
+  }
+});
+
+test("calculateSuggestedPriceForChannel resolve corretamente kits de custo mais alto (faixa >= R$ 100)", () => {
+  const kitInput = { ...baseInput, productCost: 48 };
+  for (const ch of ["shopee", "mercadolivre", "tiktok"]) {
+    const price = calculateSuggestedPriceForChannel(ch, kitInput);
+    const ev = evaluateChannelPrice(ch, price, kitInput);
+    assert.ok(
+      ev.netMarginPercent >= 29.95,
+      `Kit ${ch}: esperado >= 30%, veio ${ev.netMarginPercent}% (preço R$ ${price})`,
+    );
+  }
 });
 
 test("calculateSuggestedPriceForChannel em modo lucro fixo (R$) entrega pelo menos o lucro alvo", () => {
@@ -61,14 +140,19 @@ test("calculateSuggestedPriceForChannel em modo lucro fixo (R$) entrega pelo men
 });
 
 test("detectMlThresholdTrap detecta armadilha quando preço está logo acima de R$ 79 no ML", () => {
-  const kitInput = {
-    ...baseInput,
-    productCost: 30,
-  };
+  const kitInput = { ...baseInput, productCost: 30 };
   const trap = detectMlThresholdTrap(82.9, kitInput);
   assert.ok(trap !== null && trap.triggered, "Deveria disparar alerta da armadilha de R$ 79");
   assert.equal(trap.alternativePrice, 78.9);
-  assert.ok(trap.profitGainIfLowered > 10, `Ganho esperado > R$ 10, veio R$ ${trap.profitGainIfLowered}`);
+  assert.ok(trap.profitGainIfLowered > 3, `Ganho esperado > R$ 3, veio R$ ${trap.profitGainIfLowered}`);
+});
+
+test("detectShopeeThresholdTrap detecta armadilha quando preço está logo acima de R$ 80 na Shopee 2026", () => {
+  const kitInput = { ...baseInput, productCost: 30 };
+  const trap = detectShopeeThresholdTrap(82.9, kitInput);
+  assert.ok(trap !== null && trap.triggered, "Deveria disparar alerta do degrau de R$ 80 na Shopee");
+  assert.equal(trap.alternativePrice, 79.9);
+  assert.ok(trap.profitGainIfLowered > 3, `Ganho esperado > R$ 3, veio R$ ${trap.profitGainIfLowered}`);
 });
 
 test("runOmnichannelSimulation garante preço único de marketplace cobrindo todos os canais", () => {

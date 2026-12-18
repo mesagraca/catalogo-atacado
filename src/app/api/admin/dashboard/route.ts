@@ -6,6 +6,10 @@ import {
   syncRecentTrayOrdersToSupabase,
   loadHistoricalOrdersFromSupabase,
 } from "@/lib/tray-orders-sync";
+import {
+  DEFAULT_PRICING_TAX_CONFIG,
+  resolveChannelFeeRules,
+} from "@/lib/pricing-simulator";
 import { getShopeeAdsBalance } from "@/lib/shopee-ads-sync";
 import { getMetaAdsBalance } from "@/lib/meta-ads-sync";
 import marketplacePricesData from "@/data/marketplace_prices.json";
@@ -128,20 +132,23 @@ function resolveSalesChannel(raw?: string): SalesChannel {
 }
 
 /**
- * Calcula a comissão detalhada exata da plataforma com base nas regras canônicas de marketplace.
+ * Calcula a comissão detalhada exata da plataforma com base nas regras oficiais 2026 de marketplace.
  *
  * @description
- * - Shopee: 20,0% (14% comissão + 6% programa frete grátis) + R$ 4,00 taxa fixa por unidade vendida.
- * - Mercado Livre: 16,0% padrão + R$ 6,00 taxa fixa por unidade para itens < R$ 79,00; ≥ R$ 79,00 sem taxa fixa de R$ 6.
- * - TikTok Shop: 7,0% comissão + R$ 2,00 taxa de transação por unidade vendida.
- * - Site / Loja Virtual (Tray Checkout): 3,5% taxa gateway/cartão + R$ 0,50 taxa de transação por pedido.
+ * Centraliza a decomposição de taxas usando `resolveChannelFeeRules` de `pricing-simulator.ts`:
+ * - Shopee 2026 (CNPJ): 4 faixas escalonadas (20% + R$ 4,50 até R$ 79,99; 14% + R$ 16 em R$ 80–99,99;
+ *   14% + R$ 20 em R$ 100–199,99; 14% + R$ 26 acima de R$ 200).
+ * - Mercado Livre 2026 (Premium): 16,5% até R$ 149,99 / 13,5% ≥ R$ 150 + custo operacional/envio
+ *   abaixo de R$ 79 (acima de R$ 79 o frete grátis real é abatido em `sellerShippingCost`).
+ * - TikTok Shop 2026 (c/ SFP): 16% + R$ 4 (< R$ 50) ou 12% + R$ 6 (≥ R$ 50).
+ * - Site / Loja Virtual: 3,5% taxa gateway/cartão + R$ 0,50 taxa de transação por pedido.
  *
  * @param {SalesChannel} channel - Canal de venda
  * @param {number} itemPrice - Preço unitário efetivo de venda
  * @param {number} quantity - Quantidade de itens
  * @returns Decomposição completa da taxa do canal
  * @category Dashboard
- * @since v3.2.0
+ * @since v4.6.0
  */
 function calculateDetailedCommission(
   channel: SalesChannel,
@@ -156,31 +163,14 @@ function calculateDetailedCommission(
   rule_description: string;
 } {
   const itemRevenue = itemPrice * quantity;
-  let rate_percent = 3.5;
-  let fixed_fee = 0;
-  let rule_description = "";
-
-  if (channel === "shopee") {
-    rate_percent = 20.0;
-    fixed_fee = 4.5 * quantity;
-    rule_description = "20% (18,60% comissão líquida + 1,40% transação) + R$ 4,50 taxa fixa por un.";
-  } else if (channel === "mercadolivre") {
-    rate_percent = 16.0;
-    fixed_fee = itemPrice < 79.0 ? 6.0 * quantity : 0;
-    rule_description =
-      itemPrice < 79.0
-        ? "16% comissão + R$ 6,00 taxa fixa por un. (< R$ 79)"
-        : "16% comissão padrão (anúncio ≥ R$ 79 sem taxa fixa de R$ 6)";
-  } else if (channel === "tiktok") {
-    rate_percent = 7.0;
-    fixed_fee = 2.0 * quantity;
-    rule_description = "7% comissão + R$ 2,00 taxa de transação por un.";
-  } else {
-    // site / loja virtual
-    rate_percent = 3.5;
-    fixed_fee = 0.5 * (quantity > 0 ? 1 : 0);
-    rule_description = "3,5% taxa gateway/cartão + R$ 0,50 taxa de transação";
-  }
+  const pricingChannel = channel === "grupo_vip" ? "promo" : channel;
+  const rules = resolveChannelFeeRules(pricingChannel, itemPrice, DEFAULT_PRICING_TAX_CONFIG);
+  const rate_percent = rules.commissionPercent;
+  const fixed_fee =
+    pricingChannel === "site"
+      ? rules.fixedFee * (quantity > 0 ? 1 : 0)
+      : rules.fixedFee * quantity;
+  const rule_description = rules.ruleNote;
 
   const percentage_amount = itemRevenue * (rate_percent / 100);
   const total_fee = percentage_amount + fixed_fee;

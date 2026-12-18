@@ -666,6 +666,8 @@ export function PricingCalculatorClient({
   const limitingMarketplaceResult =
     unified.results.find((r) => r.label === unified.limitingChannelLabel) || unified.results[1] || unified.results[0];
   const mlAlert = mode === "reverse" ? simulation.mlTrapAlert : unified.mlTrapAlert || simulation.mlTrapAlert;
+  const shopeeAlert =
+    mode === "reverse" ? simulation.shopeeTrapAlert : unified.shopeeTrapAlert || simulation.shopeeTrapAlert;
 
   const siteSavingsVsMkt = Number((unified.unifiedPrice - siteResult.suggestedPrice).toFixed(2));
   const siteBadge = getHealthBadge(siteResult.health);
@@ -1450,6 +1452,31 @@ export function PricingCalculatorClient({
         </div>
       )}
 
+      {/* ALERTA AUTOMÁTICO DOS DEGRAUS DA SHOPEE 2026 (R$ 80 / R$ 100) */}
+      {shopeeAlert && (
+        <div className="bg-orange-50 border border-orange-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-orange-950 leading-relaxed">
+            <strong>💡 Dica da Shopee 2026 (degrau de {shopeeAlert.thresholdLabel}):</strong> Vendendo a{" "}
+            <strong>{money(shopeeAlert.currentPrice)}</strong>, seu lucro líquido fica em{" "}
+            <strong>{money(shopeeAlert.currentNetProfit)}</strong>. Se anunciar a{" "}
+            <strong className="text-emerald-800">{money(shopeeAlert.alternativePrice)}</strong>, você lucra{" "}
+            <strong className="text-emerald-800">{money(shopeeAlert.alternativeNetProfit)}</strong> (
+            <strong>+{money(shopeeAlert.profitGainIfLowered)} a mais no bolso</strong>!).
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTestSitePrice(siteResult.suggestedPrice);
+              setTestMarketplacePrice(shopeeAlert.alternativePrice);
+              setMode("reverse");
+            }}
+            className="px-3.5 py-2 rounded-xl bg-orange-900 hover:bg-orange-800 text-white text-xs font-bold whitespace-nowrap flex-shrink-0 cursor-pointer"
+          >
+            Usar {money(shopeeAlert.alternativePrice)}
+          </button>
+        </div>
+      )}
+
       {/* BLOCO 2: OS 2 CARDS VISUAIS PRINCIPAIS */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         {/* CARD 1: LOJA VIRTUAL (SITE) */}
@@ -2087,6 +2114,91 @@ export function PricingCalculatorClient({
                   Restaurar padrões
                 </button>
               </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-200/80">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTaxConfig({
+                        ...taxConfig,
+                        useTieredMarketplaceRules: taxConfig.useTieredMarketplaceRules === false,
+                      })
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                      taxConfig.useTieredMarketplaceRules !== false
+                        ? "bg-emerald-50 text-emerald-900 border-emerald-300"
+                        : "bg-white text-stone-600 border-stone-300 hover:bg-stone-100"
+                    }`}
+                  >
+                    {taxConfig.useTieredMarketplaceRules !== false
+                      ? "✓ Tabelas Oficiais 2026 (Faixas Ativas)"
+                      : "Modo Taxas Manuais (clique para ativar 2026)"}
+                  </button>
+                  {taxConfig.useTieredMarketplaceRules !== false && (
+                    <>
+                      <div className="inline-flex rounded-lg border border-stone-300 bg-white p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setTaxConfig({ ...taxConfig, mlListingType: "premium" })}
+                          className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
+                            (taxConfig.mlListingType ?? "premium") === "premium"
+                              ? "bg-amber-950 text-white"
+                              : "text-stone-600 hover:text-stone-900"
+                          }`}
+                        >
+                          ML Premium (16,5% / 13,5%)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTaxConfig({ ...taxConfig, mlListingType: "classic" })}
+                          className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
+                            taxConfig.mlListingType === "classic"
+                              ? "bg-amber-950 text-white"
+                              : "text-stone-600 hover:text-stone-900"
+                          }`}
+                        >
+                          ML Clássico (11,5% / 10,5%)
+                        </button>
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={taxConfig.tiktokSfpEnabled !== false}
+                          onChange={(e) =>
+                            setTaxConfig({ ...taxConfig, tiktokSfpEnabled: e.target.checked })
+                          }
+                          className="accent-amber-950"
+                        />
+                        TikTok Frete SFP (+6%)
+                      </label>
+                    </>
+                  )}
+                </div>
+              </div>
+              {taxConfig.useTieredMarketplaceRules !== false && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-stone-600 bg-white rounded-xl p-3 border border-stone-200/80">
+                  <div>
+                    <strong className="text-stone-800 block mb-0.5">Shopee CNPJ 2026:</strong>
+                    <span>≤ R$ 79,99: 20% + R$ 4,50 · R$ 80–99: 14% + R$ 16 · R$ 100–199: 14% + R$ 20 · ≥ R$ 200: 14% + R$ 26</span>
+                  </div>
+                  <div>
+                    <strong className="text-stone-800 block mb-0.5">Mercado Livre 2026 (300g–500g):</strong>
+                    <span>
+                      {(taxConfig.mlListingType ?? "premium") === "premium"
+                        ? "16,5% (< R$ 150) / 13,5% (≥ R$ 150)"
+                        : "11,5% (< R$ 150) / 10,5% (≥ R$ 150)"}{" "}
+                      + envio escalonado R$ 6,80 a R$ 27,90
+                    </span>
+                  </div>
+                  <div>
+                    <strong className="text-stone-800 block mb-0.5">TikTok Shop 2026:</strong>
+                    <span>
+                      &lt; R$ 50: {taxConfig.tiktokSfpEnabled !== false ? "16%" : "10%"} + R$ 4,00 · ≥ R$ 50:{" "}
+                      {taxConfig.tiktokSfpEnabled !== false ? "12%" : "6%"} + R$ 6,00
+                    </span>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
                 <div className="block">
                   <div className="flex items-center gap-1">
