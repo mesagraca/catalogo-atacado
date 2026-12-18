@@ -196,7 +196,7 @@ export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   useTieredMarketplaceRules: true,
   mlListingType: "premium",
   tiktokSfpEnabled: true,
-  trayPlan: "crescimento",
+  trayPlan: "lancamento",
   includeTrayHubFee: true,
   sitePaymentProfile: "vindi_mix",
 };
@@ -204,7 +204,7 @@ export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
 const TRAY_PLAN_CATALOG: Record<TrayPlanKey, TrayPlanFeeProfile> = {
   lancamento: {
     key: "lancamento",
-    label: "Lançamento",
+    label: "Start / Lançamento",
     monthlyEstimateBrl: 59,
     marketplaceHubPercent: 1.25,
     externalGatewayPercent: 1.25,
@@ -249,8 +249,8 @@ const TRAY_PLAN_CATALOG: Record<TrayPlanKey, TrayPlanFeeProfile> = {
  * @since v4.7.0
  * @category Pricing
  */
-export function resolveTrayPlanFees(plan: TrayPlanKey = "crescimento"): TrayPlanFeeProfile {
-  return TRAY_PLAN_CATALOG[plan] ?? TRAY_PLAN_CATALOG.crescimento;
+export function resolveTrayPlanFees(plan: TrayPlanKey = "lancamento"): TrayPlanFeeProfile {
+  return TRAY_PLAN_CATALOG[plan] ?? TRAY_PLAN_CATALOG.lancamento;
 }
 
 /**
@@ -276,7 +276,7 @@ export function resolveSite2026Fee(
   config: PricingTaxConfig,
 ): ChannelFeeRuleResolution {
   const profile = config.sitePaymentProfile ?? "vindi_mix";
-  const plan = resolveTrayPlanFees(config.trayPlan ?? "crescimento");
+  const plan = resolveTrayPlanFees(config.trayPlan ?? "lancamento");
 
   if (profile === "vindi_pix") {
     const pixPctAmount = effectivePrice * 0.0095;
@@ -626,7 +626,7 @@ export function resolveChannelFeeRules(
 
   const withTrayHub = (base: ChannelFeeRuleResolution): ChannelFeeRuleResolution => {
     if (!useTiered || config.includeTrayHubFee === false) return base;
-    const plan = resolveTrayPlanFees(config.trayPlan ?? "crescimento");
+    const plan = resolveTrayPlanFees(config.trayPlan ?? "lancamento");
     if (plan.marketplaceHubPercent <= 0) return base;
     return {
       ...base,

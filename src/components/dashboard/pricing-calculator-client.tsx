@@ -2178,13 +2178,13 @@ export function PricingCalculatorClient({
                         <span className="text-stone-500">Plano Tray:</span>
                         <select
                           aria-label="Plano Tray"
-                          value={taxConfig.trayPlan ?? "crescimento"}
+                          value={taxConfig.trayPlan ?? "lancamento"}
                           onChange={(e) =>
                             setTaxConfig({ ...taxConfig, trayPlan: e.target.value as TrayPlanKey })
                           }
                           className="bg-transparent font-bold text-stone-900 outline-none cursor-pointer"
                         >
-                          <option value="lancamento">Lançamento (1,25%)</option>
+                          <option value="lancamento">Start / Lançamento (1,25%)</option>
                           <option value="crescimento">Crescimento (1,00%)</option>
                           <option value="avancado">Avançado (0,75%)</option>
                           <option value="enterprise">Enterprise (0,00%)</option>
@@ -2225,7 +2225,7 @@ export function PricingCalculatorClient({
                 </div>
               </div>
               {taxConfig.useTieredMarketplaceRules !== false && (() => {
-                const trayPlan = resolveTrayPlanFees(taxConfig.trayPlan ?? "crescimento");
+                const trayPlan = resolveTrayPlanFees(taxConfig.trayPlan ?? "lancamento");
                 return (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] text-stone-600 bg-white rounded-xl p-3 border border-stone-200/80">
                     <div>

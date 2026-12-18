@@ -136,7 +136,7 @@ function resolveSalesChannel(raw?: string): SalesChannel {
  *
  * @description
  * Centraliza a decomposição de taxas usando `resolveChannelFeeRules` de `pricing-simulator.ts`:
- * - Shopee 2026 (CNPJ): 4 faixas escalonadas + taxa Hub do plano Tray ativo (padrão Crescimento 1,00%).
+ * - Shopee 2026 (CNPJ): 4 faixas escalonadas + taxa Hub do plano Tray ativo (padrão Start / Lançamento 1,25%).
  * - Mercado Livre 2026 (Premium): 16,5% até R$ 149,99 / 13,5% ≥ R$ 150 + custo operacional/envio
  *   abaixo de R$ 79 + taxa Hub do plano Tray ativo (acima de R$ 79 o frete grátis real é abatido em `sellerShippingCost`).
  * - TikTok Shop 2026 (c/ SFP): 16% + R$ 4 (< R$ 50) ou 12% + R$ 6 (≥ R$ 50) + taxa Hub Tray.
