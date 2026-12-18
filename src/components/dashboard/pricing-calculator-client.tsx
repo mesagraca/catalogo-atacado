@@ -2516,10 +2516,10 @@ export function PricingCalculatorClient({
                           }
                           className="bg-transparent font-bold text-stone-900 outline-none cursor-pointer"
                         >
-                          <option value="lancamento">Start / Lançamento (1,25%)</option>
+                          <option value="lancamento">Lançamento / Start (1,25%)</option>
                           <option value="crescimento">Crescimento (1,00%)</option>
                           <option value="avancado">Avançado (0,75%)</option>
-                          <option value="enterprise">Enterprise (0,00%)</option>
+                          <option value="enterprise">Ultra (Sob consulta)</option>
                         </select>
                       </label>
                       <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700 cursor-pointer">
@@ -2533,25 +2533,45 @@ export function PricingCalculatorClient({
                         />
                         Taxa Hub Tray nos Mkts
                       </label>
-                      <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700">
-                        <span className="text-stone-500">Site:</span>
-                        <select
-                          aria-label="Perfil de pagamento no Site"
-                          value={taxConfig.sitePaymentProfile ?? "vindi_mix"}
-                          onChange={(e) =>
-                            setTaxConfig({
-                              ...taxConfig,
-                              sitePaymentProfile: e.target.value as SitePaymentProfile,
-                            })
-                          }
-                          className="bg-transparent font-bold text-stone-900 outline-none cursor-pointer"
-                        >
-                          <option value="vindi_mix">Vindi Mix (3,5% + R$ 0,39)</option>
-                          <option value="vindi_pix">Vindi Pix (0,95% mín. R$ 1,60)</option>
-                          <option value="vindi_card">Vindi Cartão (3,5% + R$ 0,39)</option>
-                          <option value="external_gateway">Gateway Externo (+ taxa Tray)</option>
-                        </select>
-                      </label>
+                      {(() => {
+                        const activeTrayPlan = resolveTrayPlanFees(taxConfig.trayPlan ?? "lancamento");
+                        const currentSiteProfile =
+                          taxConfig.sitePaymentProfile === "vindi_card"
+                            ? "vindi_card_30d"
+                            : (taxConfig.sitePaymentProfile ?? "vindi_card_30d");
+                        return (
+                          <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700">
+                            <span className="text-stone-500">Site:</span>
+                            <select
+                              aria-label="Perfil de pagamento no Site"
+                              value={currentSiteProfile}
+                              onChange={(e) =>
+                                setTaxConfig({
+                                  ...taxConfig,
+                                  sitePaymentProfile: e.target.value as SitePaymentProfile,
+                                })
+                              }
+                              className="bg-transparent font-bold text-stone-900 outline-none cursor-pointer"
+                            >
+                              <option value="vindi_card_30d">
+                                Cartão 30d ({activeTrayPlan.card30dPercent.toFixed(2).replace(".", ",")}% + R$ 0,39)
+                              </option>
+                              <option value="vindi_card_14d">
+                                Cartão 14d ({activeTrayPlan.card14dPercent.toFixed(2).replace(".", ",")}% + R$ 0,39)
+                              </option>
+                              <option value="vindi_pix">Pix (0,95% mín. R$ 1,60)</option>
+                              <option value="vindi_boleto">Boleto (R$ 2,99 fixo)</option>
+                              <option value="vindi_mix">
+                                Mix Manual ({taxConfig.siteGatewayPercent.toFixed(2).replace(".", ",")}% + R${" "}
+                                {taxConfig.siteFixedFee.toFixed(2).replace(".", ",")})
+                              </option>
+                              <option value="external_gateway">
+                                Outro Intermediador (+{activeTrayPlan.externalGatewayPercent.toFixed(2).replace(".", ",")}% Tray)
+                              </option>
+                            </select>
+                          </label>
+                        );
+                      })()}
                     </>
                   )}
                 </div>
@@ -2563,12 +2583,11 @@ export function PricingCalculatorClient({
                     <div>
                       <strong className="text-stone-800 block mb-0.5">Tray ({trayPlan.label}):</strong>
                       <span>
-                        Hub Marketplaces:{" "}
+                        Cartão: {trayPlan.card30dPercent.toFixed(2).replace(".", ",")}% (30d) /{" "}
+                        {trayPlan.card14dPercent.toFixed(2).replace(".", ",")}% (14d) + R$ 0,39 · Pix: 0,95% (mín. R$ 1,60) · Boleto: R$ 2,99 · Hub Mkts:{" "}
                         {taxConfig.includeTrayHubFee !== false
                           ? `${trayPlan.marketplaceHubPercent.toFixed(2).replace(".", ",")}%`
                           : "desativado"}
-                        {" · "}Site Vindi: 0% plataforma (Externo: +
-                        {trayPlan.externalGatewayPercent.toFixed(2).replace(".", ",")}%)
                       </span>
                     </div>
                     <div>

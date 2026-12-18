@@ -158,13 +158,63 @@ test("detectShopeeThresholdTrap detecta armadilha quando preço está logo acima
   assert.ok(trap.profitGainIfLowered > 3, `Ganho esperado > R$ 3, veio R$ ${trap.profitGainIfLowered}`);
 });
 
-test("resolveTrayPlanFees e resolveSite2026Fee refletem todos os planos da Tray e perfis do Site", () => {
-  assert.equal(resolveTrayPlanFees("lancamento").marketplaceHubPercent, 1.25);
-  assert.equal(resolveTrayPlanFees("crescimento").marketplaceHubPercent, 1.0);
-  assert.equal(resolveTrayPlanFees("avancado").marketplaceHubPercent, 0.75);
-  assert.equal(resolveTrayPlanFees("enterprise").marketplaceHubPercent, 0);
+test("resolveTrayPlanFees e resolveSite2026Fee refletem todos os planos oficiais da Tray e perfis do Site", () => {
+  const lanc = resolveTrayPlanFees("lancamento");
+  const cresc = resolveTrayPlanFees("crescimento");
+  const avanc = resolveTrayPlanFees("avancado");
+  const ultra = resolveTrayPlanFees("enterprise");
 
-  // Vindi Pix: piso mínimo R$ 1,60 abaixo de R$ 168,42 e 0,95% acima
+  assert.equal(lanc.marketplaceHubPercent, 1.25);
+  assert.equal(lanc.card30dPercent, 4.39);
+  assert.equal(lanc.card14dPercent, 4.89);
+
+  assert.equal(cresc.marketplaceHubPercent, 1.0);
+  assert.equal(cresc.card30dPercent, 3.59);
+  assert.equal(cresc.card14dPercent, 3.99);
+
+  assert.equal(avanc.marketplaceHubPercent, 0.75);
+  assert.equal(avanc.card30dPercent, 3.19);
+  assert.equal(avanc.card14dPercent, 3.49);
+
+  assert.equal(ultra.marketplaceHubPercent, 0);
+
+  // Padrão da loja: Lançamento (Start) + Cartão 30 dias (4,39% + R$ 0,39)
+  const defaultSite = resolveSite2026Fee(100, DEFAULT_PRICING_TAX_CONFIG);
+  assert.equal(defaultSite.commissionPercent, 4.39);
+  assert.equal(defaultSite.fixedFee, 0.39);
+
+  // Cartão 14 dias e troca dinâmica por plano (Crescimento e Avançado)
+  const card14Lanc = resolveSite2026Fee(100, {
+    ...DEFAULT_PRICING_TAX_CONFIG,
+    trayPlan: "lancamento",
+    sitePaymentProfile: "vindi_card_14d",
+  });
+  assert.equal(card14Lanc.commissionPercent, 4.89);
+  assert.equal(card14Lanc.fixedFee, 0.39);
+
+  const card30Cresc = resolveSite2026Fee(100, {
+    ...DEFAULT_PRICING_TAX_CONFIG,
+    trayPlan: "crescimento",
+    sitePaymentProfile: "vindi_card_30d",
+  });
+  assert.equal(card30Cresc.commissionPercent, 3.59);
+
+  const card30Avanc = resolveSite2026Fee(100, {
+    ...DEFAULT_PRICING_TAX_CONFIG,
+    trayPlan: "avancado",
+    sitePaymentProfile: "vindi_card_30d",
+  });
+  assert.equal(card30Avanc.commissionPercent, 3.19);
+
+  // Boleto Tray Pagamentos: R$ 2,99 fixo (0%)
+  const boleto = resolveSite2026Fee(100, {
+    ...DEFAULT_PRICING_TAX_CONFIG,
+    sitePaymentProfile: "vindi_boleto",
+  });
+  assert.equal(boleto.commissionPercent, 0);
+  assert.equal(boleto.fixedFee, 2.99);
+
+  // Pix Tray Pagamentos: piso mínimo R$ 1,60 abaixo de R$ 168,42 e 0,95% acima
   const pixLow = resolveSite2026Fee(100, { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: "vindi_pix" });
   assert.equal(pixLow.commissionPercent, 0);
   assert.equal(pixLow.fixedFee, 1.6);
@@ -173,15 +223,16 @@ test("resolveTrayPlanFees e resolveSite2026Fee refletem todos os planos da Tray 
   assert.equal(pixHigh.commissionPercent, 0.95);
   assert.equal(pixHigh.fixedFee, 0);
 
-  // Gateway externo soma taxa do plano Tray (Crescimento +1,00%)
+  // Outro intermediador soma taxa do plano Tray (Crescimento +1,00%)
   const ext = resolveSite2026Fee(100, {
     ...DEFAULT_PRICING_TAX_CONFIG,
+    siteGatewayPercent: 3.5,
     trayPlan: "crescimento",
     sitePaymentProfile: "external_gateway",
   });
   assert.equal(ext.commissionPercent, 4.5);
 
-  // Taxa Hub Tray soma nos marketplaces conforme plano escolhido (e zera no Enterprise)
+  // Taxa Hub Tray soma nos marketplaces conforme plano escolhido (e zera no Ultra)
   const shCresc = resolveChannelFeeRules("shopee", 120, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "crescimento" });
   assert.equal(shCresc.commissionPercent, 15.0);
   const shAvanc = resolveChannelFeeRules("shopee", 120, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "avancado" });

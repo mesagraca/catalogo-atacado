@@ -25,16 +25,40 @@ export type RoundingMode = "90" | "10" | "exact";
 export type MarginHealthZone = "healthy" | "warning" | "danger";
 export type MlListingType = "premium" | "classic";
 export type TrayPlanKey = "lancamento" | "crescimento" | "avancado" | "enterprise";
-export type SitePaymentProfile = "vindi_mix" | "vindi_pix" | "vindi_card" | "external_gateway";
+export type SitePaymentProfile =
+  | "vindi_card_30d"
+  | "vindi_card_14d"
+  | "vindi_pix"
+  | "vindi_boleto"
+  | "vindi_mix"
+  | "vindi_card"
+  | "external_gateway";
 
 export interface TrayPlanFeeProfile {
   key: TrayPlanKey;
   label: string;
+  /** Mensalidade no ciclo mensal (R$) */
   monthlyEstimateBrl: number;
+  /** Mensalidade equivalente no ciclo anual (R$) */
+  monthlyAnnualPlanBrl: number;
   /** Taxa percentual cobrada pela Tray sobre vendas integradas via Hub nos marketplaces (%) */
   marketplaceHubPercent: number;
-  /** Taxa percentual cobrada pela Tray no Site ao usar gateway externo fora da Tray Pagamentos/Vindi (%) */
+  /** Taxa percentual cobrada pela Tray no Site ao usar outros intermediadores fora do Tray Pagamentos (%) */
   externalGatewayPercent: number;
+  /** Taxa percentual cobrada pela Tray em PDV e inclusão de pedido manual (%, teto R$ 599/mês) */
+  manualOrderPercent: number;
+  /** Tarifa de cartão de crédito no Tray Pagamentos — recebimento em 30 dias (%) */
+  card30dPercent: number;
+  /** Tarifa de cartão de crédito no Tray Pagamentos — recebimento em 14 dias (%) */
+  card14dPercent: number;
+  /** Tarifa fixa por transação de cartão no Tray Pagamentos (R$) */
+  cardFixedFee: number;
+  /** Tarifa fixa de boleto bancário no Tray Pagamentos — recebimento em 2 dias (R$) */
+  boletoFixedFee: number;
+  /** Tarifa percentual de Pix no Tray Pagamentos — recebimento em até 24h (%) */
+  pixPercent: number;
+  /** Piso mínimo de Pix no Tray Pagamentos (R$) */
+  pixMinFee: number;
 }
 
 export interface PricingTaxConfig {
@@ -181,7 +205,7 @@ export interface UnifiedMarketplaceSummary {
 
 export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   taxPercent: 5.0,
-  siteGatewayPercent: 3.5,
+  siteGatewayPercent: 4.39,
   siteFixedFee: 0.39,
   siteSubsidizedShipping: 0,
   shopeeCommissionPercent: 20.0,
@@ -198,54 +222,86 @@ export const DEFAULT_PRICING_TAX_CONFIG: PricingTaxConfig = {
   tiktokSfpEnabled: true,
   trayPlan: "lancamento",
   includeTrayHubFee: true,
-  sitePaymentProfile: "vindi_mix",
+  sitePaymentProfile: "vindi_card_30d",
 };
 
 const TRAY_PLAN_CATALOG: Record<TrayPlanKey, TrayPlanFeeProfile> = {
   lancamento: {
     key: "lancamento",
-    label: "Start / Lançamento",
+    label: "Lançamento (Start)",
     monthlyEstimateBrl: 59,
+    monthlyAnnualPlanBrl: 39,
     marketplaceHubPercent: 1.25,
     externalGatewayPercent: 1.25,
+    manualOrderPercent: 1.25,
+    card30dPercent: 4.39,
+    card14dPercent: 4.89,
+    cardFixedFee: 0.39,
+    boletoFixedFee: 2.99,
+    pixPercent: 0.95,
+    pixMinFee: 1.6,
   },
   crescimento: {
     key: "crescimento",
     label: "Crescimento",
     monthlyEstimateBrl: 159,
+    monthlyAnnualPlanBrl: 129,
     marketplaceHubPercent: 1.0,
     externalGatewayPercent: 1.0,
+    manualOrderPercent: 1.0,
+    card30dPercent: 3.59,
+    card14dPercent: 3.99,
+    cardFixedFee: 0.39,
+    boletoFixedFee: 2.99,
+    pixPercent: 0.95,
+    pixMinFee: 1.6,
   },
   avancado: {
     key: "avancado",
     label: "Avançado",
     monthlyEstimateBrl: 449,
+    monthlyAnnualPlanBrl: 359,
     marketplaceHubPercent: 0.75,
     externalGatewayPercent: 0.75,
+    manualOrderPercent: 0.75,
+    card30dPercent: 3.19,
+    card14dPercent: 3.49,
+    cardFixedFee: 0.39,
+    boletoFixedFee: 2.99,
+    pixPercent: 0.95,
+    pixMinFee: 1.6,
   },
   enterprise: {
     key: "enterprise",
-    label: "Ultra / Enterprise",
+    label: "Ultra (Sob consulta)",
     monthlyEstimateBrl: 1399,
+    monthlyAnnualPlanBrl: 1399,
     marketplaceHubPercent: 0,
     externalGatewayPercent: 0,
+    manualOrderPercent: 0,
+    card30dPercent: 3.19,
+    card14dPercent: 3.49,
+    cardFixedFee: 0.39,
+    boletoFixedFee: 2.99,
+    pixPercent: 0.95,
+    pixMinFee: 1.6,
   },
 };
 
 /**
- * Retorna a tabela oficial de taxas de plataforma da Tray Commerce para o plano selecionado.
+ * Retorna a tabela oficial de tarifas da Tray Commerce (tray.com.br/planos-precos) para o plano selecionado.
  *
  * @description
  * Permite simular tanto o plano atual quanto futuras migrações conforme a loja cresce:
- * - Lançamento: 1,25% (Hub marketplaces / gateway externo)
- * - Crescimento: 1,00% (Hub marketplaces / gateway externo)
- * - Avançado: 0,75% (Hub marketplaces / gateway externo)
- * - Ultra / Enterprise: 0,00%
+ * - Lançamento (Start): Hub 1,25% | Cartão 30d 4,39% + R$ 0,39 | Cartão 14d 4,89% + R$ 0,39 | Pix 0,95% (mín. R$ 1,60) | Boleto R$ 2,99
+ * - Crescimento: Hub 1,00% | Cartão 30d 3,59% + R$ 0,39 | Cartão 14d 3,99% + R$ 0,39 | Pix 0,95% (mín. R$ 1,60) | Boleto R$ 2,99
+ * - Avançado: Hub 0,75% | Cartão 30d 3,19% + R$ 0,39 | Cartão 14d 3,49% + R$ 0,39 | Pix 0,95% (mín. R$ 1,60) | Boleto R$ 2,99
+ * - Ultra: Sob consulta (base negociável)
  *
- * @param {TrayPlanKey} [plan="crescimento"] - Chave do plano Tray contratado
+ * @param {TrayPlanKey} [plan="lancamento"] - Chave do plano Tray contratado
  * @returns {TrayPlanFeeProfile} Perfil tarifário oficial do plano
  * @example
- * resolveTrayPlanFees("avancado") // { marketplaceHubPercent: 0.75, ... }
+ * resolveTrayPlanFees("lancamento") // { marketplaceHubPercent: 1.25, card30dPercent: 4.39, ... }
  * @since v4.7.0
  * @category Pricing
  */
@@ -254,20 +310,22 @@ export function resolveTrayPlanFees(plan: TrayPlanKey = "lancamento"): TrayPlanF
 }
 
 /**
- * Resolve as taxas de pagamento e plataforma do Site próprio (Tray Commerce + Vindi/Gateway).
+ * Resolve as tarifas oficiais de pagamento e plataforma do Site próprio (Tray Commerce + Tray Pagamentos).
  *
  * @description
- * Considera os 4 perfis operacionais na Tray:
- * - `vindi_pix`: 0,95% com piso mínimo de R$ 1,60 por pedido (0% comissão Tray)
- * - `vindi_card`: 3,5% + R$ 0,39 por pedido (0% comissão Tray)
- * - `vindi_mix`: usa `siteGatewayPercent` + `siteFixedFee` configurados (0% comissão Tray)
- * - `external_gateway`: soma ao gateway a taxa de gateway externo do plano Tray (0%–1,25%)
+ * Vincula automaticamente as tarifas oficiais ao plano Tray selecionado (`tray.com.br/planos-precos`):
+ * - `vindi_card_30d` (e alias legado `vindi_card`): Cartão 30 dias do plano (4,39% / 3,59% / 3,19% + R$ 0,39)
+ * - `vindi_card_14d`: Cartão 14 dias do plano (4,89% / 3,99% / 3,49% + R$ 0,39)
+ * - `vindi_pix`: Pix 0,95% com piso mínimo de R$ 1,60 por pedido (recebimento em até 24h)
+ * - `vindi_boleto`: Boleto bancário R$ 2,99 fixo por pedido (recebimento em 2 dias)
+ * - `vindi_mix`: usa `siteGatewayPercent` + `siteFixedFee` editáveis manualmente
+ * - `external_gateway`: soma ao gateway a tarifa de outros intermediadores do plano Tray (1,25% / 1,00% / 0,75%)
  *
  * @param {number} effectivePrice - Preço efetivo do pedido no Site (R$)
  * @param {PricingTaxConfig} config - Configuração fiscal e de plano Tray
  * @returns {ChannelFeeRuleResolution} Comissão percentual, taxa fixa, frete subsidiado e legenda
  * @example
- * resolveSite2026Fee(100, { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: "vindi_pix" })
+ * resolveSite2026Fee(100, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "lancamento", sitePaymentProfile: "vindi_card_30d" })
  * @since v4.7.0
  * @category Pricing
  */
@@ -275,33 +333,51 @@ export function resolveSite2026Fee(
   effectivePrice: number,
   config: PricingTaxConfig,
 ): ChannelFeeRuleResolution {
-  const profile = config.sitePaymentProfile ?? "vindi_mix";
+  const profile = config.sitePaymentProfile ?? "vindi_card_30d";
   const plan = resolveTrayPlanFees(config.trayPlan ?? "lancamento");
 
   if (profile === "vindi_pix") {
-    const pixPctAmount = effectivePrice * 0.0095;
-    if (effectivePrice > 0 && pixPctAmount < 1.6) {
+    const pixPctAmount = effectivePrice * (plan.pixPercent / 100);
+    if (effectivePrice > 0 && pixPctAmount < plan.pixMinFee) {
       return {
         commissionPercent: 0,
-        fixedFee: 1.6,
+        fixedFee: plan.pixMinFee,
         shippingCost: config.siteSubsidizedShipping,
-        ruleNote: `Tray ${plan.label} (0%) + Vindi Pix (piso mín. R$ 1,60)`,
+        ruleNote: `Tray ${plan.label} + Pix (piso mín. R$ ${plan.pixMinFee.toFixed(2).replace(".", ",")})`,
       };
     }
     return {
-      commissionPercent: 0.95,
+      commissionPercent: plan.pixPercent,
       fixedFee: 0,
       shippingCost: config.siteSubsidizedShipping,
-      ruleNote: `Tray ${plan.label} (0%) + Vindi Pix 0,95%`,
+      ruleNote: `Tray ${plan.label} + Pix ${plan.pixPercent.toFixed(2).replace(".", ",")}%`,
     };
   }
 
-  if (profile === "vindi_card") {
+  if (profile === "vindi_boleto") {
     return {
-      commissionPercent: 3.5,
-      fixedFee: 0.39,
+      commissionPercent: 0,
+      fixedFee: plan.boletoFixedFee,
       shippingCost: config.siteSubsidizedShipping,
-      ruleNote: `Tray ${plan.label} (0%) + Vindi Cartão 3,5% + R$ 0,39`,
+      ruleNote: `Tray ${plan.label} + Boleto R$ ${plan.boletoFixedFee.toFixed(2).replace(".", ",")} (2 dias)`,
+    };
+  }
+
+  if (profile === "vindi_card_30d" || profile === "vindi_card") {
+    return {
+      commissionPercent: plan.card30dPercent,
+      fixedFee: plan.cardFixedFee,
+      shippingCost: config.siteSubsidizedShipping,
+      ruleNote: `Tray ${plan.label} + Cartão 30d ${plan.card30dPercent.toFixed(2).replace(".", ",")}% + R$ ${plan.cardFixedFee.toFixed(2).replace(".", ",")}`,
+    };
+  }
+
+  if (profile === "vindi_card_14d") {
+    return {
+      commissionPercent: plan.card14dPercent,
+      fixedFee: plan.cardFixedFee,
+      shippingCost: config.siteSubsidizedShipping,
+      ruleNote: `Tray ${plan.label} + Cartão 14d ${plan.card14dPercent.toFixed(2).replace(".", ",")}% + R$ ${plan.cardFixedFee.toFixed(2).replace(".", ",")}`,
     };
   }
 
@@ -311,7 +387,7 @@ export function resolveSite2026Fee(
       commissionPercent: totalPct,
       fixedFee: config.siteFixedFee,
       shippingCost: config.siteSubsidizedShipping,
-      ruleNote: `Gateway ${config.siteGatewayPercent.toFixed(1)}% + Tray ${plan.label} ${plan.externalGatewayPercent.toFixed(2)}% + R$ ${config.siteFixedFee.toFixed(2)}`,
+      ruleNote: `Gateway ${config.siteGatewayPercent.toFixed(2).replace(".", ",")}% + Tray ${plan.label} ${plan.externalGatewayPercent.toFixed(2).replace(".", ",")}% + R$ ${config.siteFixedFee.toFixed(2).replace(".", ",")}`,
     };
   }
 
@@ -319,7 +395,7 @@ export function resolveSite2026Fee(
     commissionPercent: config.siteGatewayPercent,
     fixedFee: config.siteFixedFee,
     shippingCost: config.siteSubsidizedShipping,
-    ruleNote: `Tray ${plan.label} (0%) + Vindi Mix ${config.siteGatewayPercent.toFixed(1)}% + R$ ${config.siteFixedFee.toFixed(2)}`,
+    ruleNote: `Tray ${plan.label} + Mix Manual ${config.siteGatewayPercent.toFixed(2).replace(".", ",")}% + R$ ${config.siteFixedFee.toFixed(2).replace(".", ",")}`,
   };
 }
 
@@ -723,7 +799,7 @@ function getChannelTierBands(
       { minEff: 833.34, maxEff: Infinity, probeEff: 900 },
     ];
   }
-  if (channel === "site" && (config.sitePaymentProfile ?? "vindi_mix") === "vindi_pix") {
+  if (channel === "site" && (config.sitePaymentProfile ?? "vindi_card_30d") === "vindi_pix") {
     return [
       { minEff: 0.01, maxEff: 168.42, probeEff: 80 },
       { minEff: 168.43, maxEff: Infinity, probeEff: 250 },
