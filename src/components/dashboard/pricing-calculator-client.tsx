@@ -225,45 +225,246 @@ function ProductThumb({
 }
 
 /**
- * Barra visual proporcional que mostra para onde vai cada real da venda (Custo / Taxas / Lucro).
+ * Barra visual proporcional interativa que mostra para onde vai cada real da venda
+ * (Custo / Taxas e Impostos / Lucro), com card hover/clique detalhando cada componente.
+ *
+ * @param {object} props - Propriedades da barra de composição
+ * @param {ChannelSimulationResult} props.result - Resultado financeiro calculado para o canal
+ * @param {number} [props.unitCost] - Custo unitário de cada peça (R$)
+ * @param {number} [props.kitQty=1] - Quantidade de peças no anúncio/kit
+ * @param {number} [props.extraPackagingCost=0] - Custo adicional de embalagem/etiqueta (R$)
+ * @param {number} [props.taxPercent=5] - Alíquota de imposto aplicada (%)
+ * @param {number} [props.adsPercent=0] - Percentual de Ads embutido (%)
+ * @returns {JSX.Element} Barra interativa com cards de detalhamento no hover/toque
+ * @since v4.8.0
+ * @category Dashboard
  */
-function CompositionBar({ result }: { result: ChannelSimulationResult }) {
+function CompositionBar({
+  result,
+  unitCost,
+  kitQty = 1,
+  extraPackagingCost = 0,
+  taxPercent = 5,
+  adsPercent = 0,
+}: {
+  result: ChannelSimulationResult;
+  unitCost?: number;
+  kitQty?: number;
+  extraPackagingCost?: number;
+  taxPercent?: number;
+  adsPercent?: number;
+}) {
+  const [activeSegment, setActiveSegment] = useState<"cost" | "fees" | "profit" | null>(null);
   const base = Math.max(0.01, result.effectivePrice);
   const costPct = Math.max(0, Math.min(100, (result.totalCost / base) * 100));
   const feePct = Math.max(0, Math.min(100 - costPct, (result.totalDeductions / base) * 100));
   const profitPct = Math.max(0, 100 - costPct - feePct);
+  const merchandiseCost = Math.max(0, result.totalCost - extraPackagingCost);
+
+  const toggleSegment = (seg: "cost" | "fees" | "profit") => {
+    setActiveSegment((prev) => (prev === seg ? null : seg));
+  };
+
+  const popoverAlignCls =
+    activeSegment === "cost"
+      ? "left-0"
+      : activeSegment === "profit"
+      ? "right-0"
+      : "left-1/2 -translate-x-1/2";
 
   return (
-    <div className="space-y-1.5">
-      <div className="h-2.5 w-full rounded-full bg-stone-100 overflow-hidden flex">
+    <div className="relative space-y-1.5" onMouseLeave={() => setActiveSegment(null)}>
+      {activeSegment && (
         <div
+          role="tooltip"
+          className={`absolute bottom-full mb-2.5 ${popoverAlignCls} z-40 w-72 sm:w-80 rounded-xl bg-stone-900 text-white p-3.5 shadow-2xl border border-stone-700 text-[11px] leading-relaxed`}
+        >
+          {activeSegment === "cost" && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-700/80">
+                <span className="font-bold text-stone-100 inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-stone-400" />
+                  Detalhamento do Custo
+                </span>
+                <span className="font-mono font-bold text-stone-300">{pct(costPct)} da venda</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>
+                  Mercadoria{unitCost != null ? ` (${kitQty}× ${money(unitCost)})` : ""}
+                </span>
+                <strong className="text-white tabular-nums">{money(merchandiseCost)}</strong>
+              </div>
+              {extraPackagingCost > 0 && (
+                <div className="flex items-center justify-between gap-2 text-stone-300">
+                  <span>Embalagem / envio extra</span>
+                  <strong className="text-white tabular-nums">{money(extraPackagingCost)}</strong>
+                </div>
+              )}
+              <div className="pt-1.5 border-t border-stone-700/80 flex items-center justify-between gap-2">
+                <span className="font-semibold text-stone-200">Custo total</span>
+                <strong className="text-white text-xs tabular-nums">{money(result.totalCost)}</strong>
+              </div>
+              {result.markupMultiplier > 0 && (
+                <p className="text-[10px] text-stone-400">
+                  Markup sobre custo: <strong className="text-stone-200">{result.markupMultiplier.toFixed(2).replace(".", ",")}x</strong>
+                </p>
+              )}
+            </div>
+          )}
+
+          {activeSegment === "fees" && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-700/80">
+                <span className="font-bold text-amber-300 inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  Taxas, Frete e Impostos
+                </span>
+                <span className="font-mono font-bold text-amber-200">{pct(feePct)} da venda</span>
+              </div>
+              <p className="text-[10px] text-stone-400">{result.ruleNote}</p>
+              {result.commissionAmount > 0 && (
+                <div className="flex items-center justify-between gap-2 text-stone-300">
+                  <span>Comissão / Gateway ({pct(result.commissionPercent)})</span>
+                  <strong className="text-white tabular-nums">{money(result.commissionAmount)}</strong>
+                </div>
+              )}
+              {result.fixedFeeAmount > 0 && (
+                <div className="flex items-center justify-between gap-2 text-stone-300">
+                  <span>Taxa fixa / operacional</span>
+                  <strong className="text-white tabular-nums">{money(result.fixedFeeAmount)}</strong>
+                </div>
+              )}
+              {result.shippingCost > 0 && (
+                <div className="flex items-center justify-between gap-2 text-stone-300">
+                  <span>Frete suportado pela loja</span>
+                  <strong className="text-white tabular-nums">{money(result.shippingCost)}</strong>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>Imposto Simples Nacional ({pct(taxPercent)})</span>
+                <strong className="text-amber-300 tabular-nums">{money(result.taxAmount)}</strong>
+              </div>
+              {result.adsAmount > 0 && (
+                <div className="flex items-center justify-between gap-2 text-stone-300">
+                  <span>Verba de Ads ({pct(adsPercent)})</span>
+                  <strong className="text-white tabular-nums">{money(result.adsAmount)}</strong>
+                </div>
+              )}
+              <div className="pt-1.5 border-t border-stone-700/80 flex items-center justify-between gap-2">
+                <span className="font-semibold text-stone-200">Total descontado</span>
+                <strong className="text-amber-300 text-xs tabular-nums">{money(result.totalDeductions)}</strong>
+              </div>
+            </div>
+          )}
+
+          {activeSegment === "profit" && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-700/80">
+                <span className="font-bold text-emerald-300 inline-flex items-center gap-1.5">
+                  <span className={`w-2 h-2 rounded-full ${result.netProfit >= 0 ? "bg-emerald-400" : "bg-rose-400"}`} />
+                  Raio-X do Lucro Líquido
+                </span>
+                <span className="font-mono font-bold text-emerald-200">{pct(result.netMarginPercent)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>Preço efetivo da venda</span>
+                <strong className="text-white tabular-nums">{money(result.effectivePrice)}</strong>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>(-) Custo mercadoria + emb.</span>
+                <span className="tabular-nums">-{money(result.totalCost)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>(-) Taxas, frete e impostos</span>
+                <span className="tabular-nums">-{money(result.totalDeductions)}</span>
+              </div>
+              <div className="pt-1.5 border-t border-stone-700/80 flex items-center justify-between gap-2">
+                <span className="font-semibold text-stone-100">(=) Lucro limpo no bolso</span>
+                <strong className={`text-xs tabular-nums ${result.netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                  {money(result.netProfit)}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[10px] text-stone-400 pt-0.5">
+                <span>Empate: <strong className="text-stone-200">{money(result.breakEvenPrice)}</strong></span>
+                <span>Cupom máx.: <strong className="text-stone-200">{pct(result.maxSafeDiscountPercent)}</strong></span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="h-3 w-full rounded-full bg-stone-100 overflow-hidden flex">
+        <button
+          type="button"
           style={{ width: `${costPct}%` }}
-          className="bg-stone-400 transition-all duration-300"
-          title={`Custo: ${money(result.totalCost)} (${pct(costPct)})`}
-        />
-        <div
-          style={{ width: `${feePct}%` }}
-          className="bg-amber-400 transition-all duration-300"
-          title={`Taxas, frete e imposto: ${money(result.totalDeductions)} (${pct(feePct)})`}
-        />
-        <div
-          style={{ width: `${profitPct}%` }}
-          className={`transition-all duration-300 ${
-            result.netProfit >= 0 ? "bg-emerald-500" : "bg-rose-500"
+          onMouseEnter={() => setActiveSegment("cost")}
+          onFocus={() => setActiveSegment("cost")}
+          onClick={() => toggleSegment("cost")}
+          aria-label={`Ver detalhes de custo: ${money(result.totalCost)}`}
+          className={`h-full transition-all duration-200 cursor-pointer ${
+            activeSegment === "cost" ? "bg-stone-500 brightness-110" : "bg-stone-400 hover:bg-stone-500"
           }`}
-          title={`Lucro limpo: ${money(result.netProfit)} (${pct(result.netMarginPercent)})`}
+        />
+        <button
+          type="button"
+          style={{ width: `${feePct}%` }}
+          onMouseEnter={() => setActiveSegment("fees")}
+          onFocus={() => setActiveSegment("fees")}
+          onClick={() => toggleSegment("fees")}
+          aria-label={`Ver detalhes de taxas e impostos: ${money(result.totalDeductions)}`}
+          className={`h-full transition-all duration-200 cursor-pointer ${
+            activeSegment === "fees" ? "bg-amber-500 brightness-105" : "bg-amber-400 hover:bg-amber-500"
+          }`}
+        />
+        <button
+          type="button"
+          style={{ width: `${profitPct}%` }}
+          onMouseEnter={() => setActiveSegment("profit")}
+          onFocus={() => setActiveSegment("profit")}
+          onClick={() => toggleSegment("profit")}
+          aria-label={`Ver detalhes do lucro: ${money(result.netProfit)}`}
+          className={`h-full transition-all duration-200 cursor-pointer ${
+            result.netProfit >= 0
+              ? activeSegment === "profit"
+                ? "bg-emerald-600"
+                : "bg-emerald-500 hover:bg-emerald-600"
+              : activeSegment === "profit"
+              ? "bg-rose-600"
+              : "bg-rose-500 hover:bg-rose-600"
+          }`}
         />
       </div>
       <div className="flex items-center justify-between text-[11px] text-stone-500 flex-wrap gap-x-3 gap-y-1">
-        <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          onMouseEnter={() => setActiveSegment("cost")}
+          onClick={() => toggleSegment("cost")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition cursor-pointer ${
+            activeSegment === "cost" ? "bg-stone-100 text-stone-900" : "hover:bg-stone-100/70"
+          }`}
+        >
           <span className="w-2 h-2 rounded-full bg-stone-400" />
           Custo <strong className="text-stone-700">{money(result.totalCost)}</strong>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
+        </button>
+        <button
+          type="button"
+          onMouseEnter={() => setActiveSegment("fees")}
+          onClick={() => toggleSegment("fees")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition cursor-pointer ${
+            activeSegment === "fees" ? "bg-amber-50 text-amber-950" : "hover:bg-amber-50/70"
+          }`}
+        >
           <span className="w-2 h-2 rounded-full bg-amber-400" />
           Taxas/Imp. <strong className="text-stone-700">{money(result.totalDeductions)}</strong>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
+        </button>
+        <button
+          type="button"
+          onMouseEnter={() => setActiveSegment("profit")}
+          onClick={() => toggleSegment("profit")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition cursor-pointer ${
+            activeSegment === "profit" ? "bg-emerald-50 text-emerald-950" : "hover:bg-emerald-50/70"
+          }`}
+        >
           <span
             className={`w-2 h-2 rounded-full ${
               result.netProfit >= 0 ? "bg-emerald-500" : "bg-rose-500"
@@ -273,8 +474,195 @@ function CompositionBar({ result }: { result: ChannelSimulationResult }) {
           <strong className={result.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}>
             {money(result.netProfit)}
           </strong>
-        </span>
+        </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Linha interativa de marketplace (Shopee, Mercado Livre ou TikTok Shop) com card hover
+ * detalhando regra de faixa 2026, impostos, taxas fixas, frete, custo e lucro líquido.
+ *
+ * @since v4.8.0
+ * @category Dashboard
+ */
+function MarketplaceChannelRow({
+  result,
+  unitCost,
+  kitQty,
+  extraPackagingCost,
+  taxPercent,
+  adsPercent,
+  todayInfo,
+  unifiedPrice,
+  goalMode,
+  targetMargin,
+  targetProfitBrl,
+}: {
+  result: ChannelSimulationResult;
+  unitCost: number;
+  kitQty: number;
+  extraPackagingCost: number;
+  taxPercent: number;
+  adsPercent: number;
+  todayInfo?: { price: number; eval: ChannelSimulationResult };
+  unifiedPrice: number;
+  goalMode: PricingGoalMode;
+  targetMargin: number;
+  targetProfitBrl: number;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const badge = getHealthBadge(result.health);
+  const barWidth = Math.max(4, Math.min(100, Math.max(0, result.netMarginPercent) * 1.8));
+  const todayDiff = todayInfo ? Number((todayInfo.price - unifiedPrice).toFixed(2)) : 0;
+  const todayIsLoss = todayInfo ? todayInfo.eval.netProfit < 0 : false;
+  const todayMeetsGoal = todayInfo
+    ? goalMode === "margin"
+      ? todayInfo.eval.netMarginPercent >= targetMargin - 0.5
+      : todayInfo.eval.netProfit >= targetProfitBrl - 0.5
+    : false;
+  const merchandiseCost = Math.max(0, result.totalCost - extraPackagingCost);
+
+  return (
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onClick={() => setHovered((prev) => !prev)}
+      className={`relative rounded-xl border px-3.5 py-2.5 space-y-1.5 transition cursor-pointer ${
+        hovered ? "border-amber-300 bg-amber-50/30 shadow-xs" : "border-stone-100 bg-stone-50/70"
+      }`}
+    >
+      {hovered && (
+        <div
+          role="tooltip"
+          className="absolute bottom-full mb-2 right-0 left-0 sm:left-auto sm:w-80 z-40 rounded-xl bg-stone-900 text-white p-3.5 shadow-2xl border border-stone-700 text-[11px] leading-relaxed pointer-events-none"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-700/80">
+            <span className="font-bold text-white inline-flex items-center gap-1.5">
+              <img
+                src={getChannelIconSrc(result.channel)}
+                alt=""
+                className="w-3.5 h-3.5 object-contain rounded-xs"
+              />
+              Raio-X · {result.label}
+            </span>
+            <span className="font-mono font-bold text-emerald-300">{pct(result.netMarginPercent)}</span>
+          </div>
+          <p className="text-[10px] text-amber-200/90 mt-1 mb-2">{result.ruleNote}</p>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-stone-200">
+              <span>Preço de venda</span>
+              <strong className="text-white tabular-nums">{money(result.effectivePrice)}</strong>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-stone-300">
+              <span>(-) Custo ({kitQty}× {money(unitCost)}{extraPackagingCost > 0 ? ` + emb.` : ""})</span>
+              <span className="tabular-nums">-{money(merchandiseCost + extraPackagingCost)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-stone-300">
+              <span>(-) Comissão + Tray Hub ({pct(result.commissionPercent)})</span>
+              <span className="tabular-nums">-{money(result.commissionAmount)}</span>
+            </div>
+            {result.fixedFeeAmount > 0 && (
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>(-) Taxa fixa / envio</span>
+                <span className="tabular-nums">-{money(result.fixedFeeAmount)}</span>
+              </div>
+            )}
+            {result.shippingCost > 0 && (
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>(-) Frete grátis obrigatório</span>
+                <span className="tabular-nums">-{money(result.shippingCost)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 text-stone-300">
+              <span>(-) Imposto Simples ({pct(taxPercent)})</span>
+              <span className="text-amber-300 tabular-nums">-{money(result.taxAmount)}</span>
+            </div>
+            {result.adsAmount > 0 && (
+              <div className="flex items-center justify-between gap-2 text-stone-300">
+                <span>(-) Verba Ads ({pct(adsPercent)})</span>
+                <span className="tabular-nums">-{money(result.adsAmount)}</span>
+              </div>
+            )}
+            <div className="pt-1.5 mt-1 border-t border-stone-700/80 flex items-center justify-between gap-2">
+              <span className="font-semibold text-white">(=) Lucro limpo no bolso</span>
+              <strong className={`text-xs tabular-nums ${result.netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                {money(result.netProfit)}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[10px] text-stone-400 pt-0.5">
+              <span>Total retido: <strong className="text-amber-200">{money(result.totalDeductions)}</strong></span>
+              <span>Empate: <strong className="text-stone-200">{money(result.breakEvenPrice)}</strong></span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <img
+            src={getChannelIconSrc(result.channel)}
+            alt={result.label}
+            className="w-4 h-4 object-contain rounded-xs flex-shrink-0"
+          />
+          <span className="text-xs font-bold text-stone-900 whitespace-nowrap flex-shrink-0">
+            {result.label}
+          </span>
+          <span className="text-[10px] text-stone-400 hidden sm:inline truncate">
+            {result.ruleNote}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <strong
+            className={`text-xs font-extrabold tabular-nums ${
+              result.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+            }`}
+          >
+            {money(result.netProfit)}
+          </strong>
+          <span
+            className={`text-[11px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${badge.cls}`}
+          >
+            {pct(result.netMarginPercent)}
+          </span>
+        </div>
+      </div>
+      <div className="h-2 w-full rounded-full bg-stone-200/80 overflow-hidden">
+        <div
+          style={{ width: `${barWidth}%` }}
+          className={`h-full rounded-full transition-all duration-300 ${badge.dot}`}
+        />
+      </div>
+      {todayInfo && (
+        <div className="pt-1.5 mt-1 border-t border-stone-200/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+          <span className="text-stone-600 tabular-nums">
+            Hoje:{" "}
+            <strong className="text-stone-900">{money(todayInfo.price)}</strong>{" "}
+            <span className={todayIsLoss ? "text-rose-700 font-bold" : "text-stone-500"}>
+              ({todayIsLoss ? "prejuízo " : "lucro "}
+              {money(todayInfo.eval.netProfit)} · {pct(todayInfo.eval.netMarginPercent)})
+            </span>
+          </span>
+          <span
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+              todayIsLoss
+                ? "bg-rose-100 text-rose-800 border-rose-300"
+                : todayMeetsGoal
+                ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                : "bg-amber-100 text-amber-900 border-amber-300"
+            }`}
+          >
+            {todayIsLoss
+              ? `🚨 Prejuízo · Subir +${money(Math.abs(todayDiff))}`
+              : todayMeetsGoal
+              ? todayDiff > 0.5
+                ? `✓ Na meta (+${money(todayDiff)})`
+                : "✓ Na meta"
+              : `↑ Subir +${money(Math.abs(todayDiff))}`}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -1538,7 +1926,14 @@ export function PricingCalculatorClient({
               </div>
             </div>
 
-            <CompositionBar result={siteResult} />
+            <CompositionBar
+              result={siteResult}
+              unitCost={unitCost}
+              kitQty={kitQty}
+              extraPackagingCost={extraPackagingCost}
+              taxPercent={taxConfig.taxPercent}
+              adsPercent={adsPercent}
+            />
 
             {/* Comparativo Hoje vs Ideal — Loja Virtual */}
             {mode === "discover" && siteTodayPrice && siteTodayPrice > 0 && (
@@ -1709,89 +2104,26 @@ export function PricingCalculatorClient({
               )}
             </div>
 
-            {/* 3 linhas visuais com ícones oficiais + Comparativo Hoje vs Ideal por canal */}
+            {/* 3 linhas visuais com ícones oficiais + Card Hover Raio-X + Comparativo Hoje vs Ideal */}
             <div className="space-y-2.5 pt-1">
               {unified.results.map((r) => {
-                const badge = getHealthBadge(r.health);
-                const barWidth = Math.max(4, Math.min(100, Math.max(0, r.netMarginPercent) * 1.8));
                 const mktCh = r.channel as "shopee" | "mercadolivre" | "tiktok";
                 const todayInfo = mode === "discover" ? marketplaceTodayEvals[mktCh] : undefined;
-                const todayDiff = todayInfo ? Number((todayInfo.price - unified.unifiedPrice).toFixed(2)) : 0;
-                const todayIsLoss = todayInfo ? todayInfo.eval.netProfit < 0 : false;
-                const todayMeetsGoal = todayInfo
-                  ? goalMode === "margin"
-                    ? todayInfo.eval.netMarginPercent >= targetMargin - 0.5
-                    : todayInfo.eval.netProfit >= targetProfitBrl - 0.5
-                  : false;
-
                 return (
-                  <div
+                  <MarketplaceChannelRow
                     key={r.channel}
-                    className="rounded-xl border border-stone-100 bg-stone-50/70 px-3.5 py-2.5 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <img
-                          src={getChannelIconSrc(r.channel)}
-                          alt={r.label}
-                          className="w-4 h-4 object-contain rounded-xs flex-shrink-0"
-                        />
-                        <span className="text-xs font-bold text-stone-900 truncate">{r.label}</span>
-                        <span className="text-[10px] text-stone-400 hidden sm:inline truncate">
-                          ({r.ruleNote})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <strong
-                          className={`text-xs font-extrabold tabular-nums ${
-                            r.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"
-                          }`}
-                        >
-                          {money(r.netProfit)}
-                        </strong>
-                        <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${badge.cls}`}
-                        >
-                          {pct(r.netMarginPercent)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-stone-200/80 overflow-hidden">
-                      <div
-                        style={{ width: `${barWidth}%` }}
-                        className={`h-full rounded-full transition-all duration-300 ${badge.dot}`}
-                      />
-                    </div>
-                    {todayInfo && (
-                      <div className="pt-1.5 mt-1 border-t border-stone-200/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
-                        <span className="text-stone-600 tabular-nums">
-                          Hoje:{" "}
-                          <strong className="text-stone-900">{money(todayInfo.price)}</strong>{" "}
-                          <span className={todayIsLoss ? "text-rose-700 font-bold" : "text-stone-500"}>
-                            ({todayIsLoss ? "prejuízo " : "lucro "}
-                            {money(todayInfo.eval.netProfit)} · {pct(todayInfo.eval.netMarginPercent)})
-                          </span>
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
-                            todayIsLoss
-                              ? "bg-rose-100 text-rose-800 border-rose-300"
-                              : todayMeetsGoal
-                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                              : "bg-amber-100 text-amber-900 border-amber-300"
-                          }`}
-                        >
-                          {todayIsLoss
-                            ? `🚨 Prejuízo · Subir +${money(Math.abs(todayDiff))}`
-                            : todayMeetsGoal
-                            ? todayDiff > 0.5
-                              ? `✓ Na meta (+${money(todayDiff)})`
-                              : "✓ Na meta"
-                            : `↑ Subir +${money(Math.abs(todayDiff))}`}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                    result={r}
+                    unitCost={unitCost}
+                    kitQty={kitQty}
+                    extraPackagingCost={extraPackagingCost}
+                    taxPercent={taxConfig.taxPercent}
+                    adsPercent={adsPercent}
+                    todayInfo={todayInfo}
+                    unifiedPrice={unified.unifiedPrice}
+                    goalMode={goalMode}
+                    targetMargin={targetMargin}
+                    targetProfitBrl={targetProfitBrl}
+                  />
                 );
               })}
             </div>

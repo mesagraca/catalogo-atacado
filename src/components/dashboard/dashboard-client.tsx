@@ -676,6 +676,8 @@ export function DashboardClient() {
   const [orderSearch, setOrderSearch] = useState<string>("");
   type OrderStatusFilter = "todos" | "a_enviar" | "enviados" | "finalizados" | "cancelados" | "aguardando_pgto";
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatusFilter>("todos");
+  type OrderChannelFilter = "todos" | "site" | "grupo_vip" | "shopee" | "mercadolivre" | "tiktok";
+  const [orderChannelFilter, setOrderChannelFilter] = useState<OrderChannelFilter>("todos");
   type OrderSortField = "date" | "id" | "total" | "net_profit" | "net_margin_percent" | "items_count";
   const [orderSortField, setOrderSortField] = useState<OrderSortField>("date");
   const [orderSortAsc, setOrderSortAsc] = useState<boolean>(false);
@@ -4987,14 +4989,71 @@ export function DashboardClient() {
                 !isFinalizado(s) &&
                 !isCancelado(s);
 
-              // Contagens dinâmicas
-              const countAEnviar = allOrders.filter((o) => isAEnviar((o.status || "").toLowerCase())).length;
-              const countEnviados = allOrders.filter((o) => isEnviado((o.status || "").toLowerCase())).length;
-              const countFinalizados = allOrders.filter((o) => isFinalizado((o.status || "").toLowerCase())).length;
-              const countCancelados = allOrders.filter((o) => isCancelado((o.status || "").toLowerCase())).length;
-              const countAguardandoPgto = allOrders.filter((o) => isAguardandoPgto((o.status || "").toLowerCase())).length;
+              // Pedidos pré-filtrados pelo canal para manter as contagens de status consistentes
+              const channelScopedOrders =
+                orderChannelFilter === "todos"
+                  ? allOrders
+                  : allOrders.filter((o) => o.channel === orderChannelFilter);
 
-              const filteredOrders = allOrders.filter((o) => {
+              // Contagens dinâmicas de status (no canal selecionado)
+              const countAEnviar = channelScopedOrders.filter((o) => isAEnviar((o.status || "").toLowerCase())).length;
+              const countEnviados = channelScopedOrders.filter((o) => isEnviado((o.status || "").toLowerCase())).length;
+              const countFinalizados = channelScopedOrders.filter((o) => isFinalizado((o.status || "").toLowerCase())).length;
+              const countCancelados = channelScopedOrders.filter((o) => isCancelado((o.status || "").toLowerCase())).length;
+              const countAguardandoPgto = channelScopedOrders.filter((o) => isAguardandoPgto((o.status || "").toLowerCase())).length;
+
+              // Contagens dinâmicas por canal (no status selecionado)
+              const statusScopedOrders = allOrders.filter((o) => {
+                const s = (o.status || "").toLowerCase();
+                if (orderStatusFilter === "a_enviar" && !isAEnviar(s)) return false;
+                if (orderStatusFilter === "enviados" && !isEnviado(s)) return false;
+                if (orderStatusFilter === "finalizados" && !isFinalizado(s)) return false;
+                if (orderStatusFilter === "cancelados" && !isCancelado(s)) return false;
+                if (orderStatusFilter === "aguardando_pgto" && !isAguardandoPgto(s)) return false;
+                return true;
+              });
+
+              const orderChannelOptions: Array<{
+                key: OrderChannelFilter;
+                label: string;
+                iconSrc?: string;
+                dotCls?: string;
+                count: number;
+              }> = [
+                { key: "todos", label: "Todos canais", count: statusScopedOrders.length },
+                {
+                  key: "site",
+                  label: "Loja Virtual",
+                  iconSrc: "/icons/tray.png",
+                  count: statusScopedOrders.filter((o) => o.channel === "site").length,
+                },
+                {
+                  key: "grupo_vip",
+                  label: "Grupo VIP",
+                  dotCls: "bg-purple-500",
+                  count: statusScopedOrders.filter((o) => o.channel === "grupo_vip").length,
+                },
+                {
+                  key: "shopee",
+                  label: "Shopee",
+                  iconSrc: "/icons/shopee.png",
+                  count: statusScopedOrders.filter((o) => o.channel === "shopee").length,
+                },
+                {
+                  key: "mercadolivre",
+                  label: "Mercado Livre",
+                  iconSrc: "/icons/mercadolivre.png",
+                  count: statusScopedOrders.filter((o) => o.channel === "mercadolivre").length,
+                },
+                {
+                  key: "tiktok",
+                  label: "TikTok Shop",
+                  iconSrc: "/icons/tiktok.ico",
+                  count: statusScopedOrders.filter((o) => o.channel === "tiktok").length,
+                },
+              ];
+
+              const filteredOrders = channelScopedOrders.filter((o) => {
                 const s = (o.status || "").toLowerCase();
                 if (orderStatusFilter === "a_enviar" && !isAEnviar(s)) return false;
                 if (orderStatusFilter === "enviados" && !isEnviado(s)) return false;
@@ -5039,7 +5098,9 @@ export function DashboardClient() {
               });
 
               const hasActiveOrderFilters =
-                orderStatusFilter !== "todos" || orderSearch.trim().length > 0;
+                orderStatusFilter !== "todos" ||
+                orderChannelFilter !== "todos" ||
+                orderSearch.trim().length > 0;
 
               return (
                 <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-5 sm:p-6">
@@ -5146,7 +5207,7 @@ export function DashboardClient() {
                               : "text-stone-600 hover:text-stone-900"
                           }`}
                         >
-                          Todos ({allOrders.length})
+                          Todos ({channelScopedOrders.length})
                         </button>
 
                         {/* A Enviar */}
@@ -5229,11 +5290,51 @@ export function DashboardClient() {
                         )}
                       </div>
 
+                      {/* Filtro Rápido por Canal */}
+                      <div className="flex items-center bg-stone-100/90 border border-stone-200/70 p-1 rounded-xl gap-1 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none max-w-full">
+                        {orderChannelOptions
+                          .filter((opt) => opt.key === "todos" || opt.count > 0 || orderChannelFilter === opt.key)
+                          .map((opt) => {
+                            const active = orderChannelFilter === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => setOrderChannelFilter(opt.key)}
+                                className={`px-2.5 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                                  active
+                                    ? "bg-amber-950 text-white shadow-2xs font-bold"
+                                    : "text-stone-600 hover:text-stone-900 hover:bg-white/70"
+                                }`}
+                              >
+                                {opt.iconSrc && (
+                                  <img
+                                    src={opt.iconSrc}
+                                    alt=""
+                                    className="w-3.5 h-3.5 object-contain rounded-xs flex-shrink-0"
+                                  />
+                                )}
+                                {opt.dotCls && (
+                                  <span
+                                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                                      active ? "bg-purple-300" : opt.dotCls
+                                    }`}
+                                  />
+                                )}
+                                <span>
+                                  {opt.label} ({opt.count})
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+
                       {hasActiveOrderFilters && (
                         <button
                           type="button"
                           onClick={() => {
                             setOrderStatusFilter("todos");
+                            setOrderChannelFilter("todos");
                             setOrderSearch("");
                           }}
                           className="text-xs font-semibold text-stone-500 hover:text-amber-950 underline underline-offset-2 cursor-pointer px-1"
