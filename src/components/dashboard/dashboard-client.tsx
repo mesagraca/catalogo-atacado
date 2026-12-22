@@ -1045,36 +1045,57 @@ export function DashboardClient() {
                               </div>
                               <div className="text-right">
                                 <span className="text-stone-500 text-[11px] block">Lucro Limpo</span>
-                                <strong className={`${o.net_profit < 0 ? "text-rose-700" : "text-emerald-700"} font-bold text-sm tabular-nums`}>
-                                  {money(o.net_profit)}
-                                </strong>
-                                <div className="mt-1">
-                                  {(() => {
-                                    const marginPct =
-                                      o.net_margin_percent != null
-                                        ? o.net_margin_percent
-                                        : o.total > 0
-                                        ? (o.net_profit / o.total) * 100
-                                        : 0;
-                                    const isNeg = o.net_profit < 0 || marginPct < 0;
-                                    const badgeClass = isNeg
-                                      ? "bg-rose-50 text-rose-800 border-rose-200"
-                                      : marginPct >= 30
-                                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                      : marginPct >= 15
-                                      ? "bg-amber-50 text-amber-900 border-amber-200"
-                                      : "bg-rose-50 text-rose-800 border-rose-200";
-
-                                    return (
+                                {o.has_missing_cost ? (
+                                  <>
+                                    <strong
+                                      className="text-stone-400 font-bold text-sm tabular-nums"
+                                      title="Lucro não apurado porque há produto(s) sem preço de custo cadastrado na Tray"
+                                    >
+                                      —
+                                    </strong>
+                                    <div className="mt-1">
                                       <span
-                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border tabular-nums ${badgeClass}`}
-                                        title={`Margem líquida da compra: ${percent(marginPct)}`}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border bg-amber-50 text-amber-900 border-amber-300"
+                                        title="Cadastre o preço de custo do(s) produto(s) na Tray para apurar o lucro e a margem real deste pedido"
                                       >
-                                        Margem {percent(marginPct)}
+                                        ⚠️ Sem custo
                                       </span>
-                                    );
-                                  })()}
-                                </div>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong className={`${o.net_profit < 0 ? "text-rose-700" : "text-emerald-700"} font-bold text-sm tabular-nums`}>
+                                      {money(o.net_profit)}
+                                    </strong>
+                                    <div className="mt-1">
+                                      {(() => {
+                                        const marginPct =
+                                          o.net_margin_percent != null
+                                            ? o.net_margin_percent
+                                            : o.total > 0
+                                            ? (o.net_profit / o.total) * 100
+                                            : 0;
+                                        const isNeg = o.net_profit < 0 || marginPct < 0;
+                                        const badgeClass = isNeg
+                                          ? "bg-rose-50 text-rose-800 border-rose-200"
+                                          : marginPct >= 30
+                                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                          : marginPct >= 15
+                                          ? "bg-amber-50 text-amber-900 border-amber-200"
+                                          : "bg-rose-50 text-rose-800 border-rose-200";
+
+                                        return (
+                                          <span
+                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border tabular-nums ${badgeClass}`}
+                                            title={`Margem líquida da compra: ${percent(marginPct)}`}
+                                          >
+                                            Margem {percent(marginPct)}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             </div>
 
@@ -1231,11 +1252,21 @@ export function DashboardClient() {
                                                         </strong>
                                                       </div>
 
-                                                      {/* 2ª Linha: SKU (esq) e Ver detalhes com Chevron (dir) */}
+                                                      {/* 2ª Linha: SKU + tag Sem custo (esq) e Ver detalhes com Chevron (dir) */}
                                                       <div className="flex items-center justify-between gap-2 text-[10px]">
-                                                        <span className="text-stone-500 font-mono">
-                                                          SKU: {it.sku}
-                                                        </span>
+                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                          <span className="text-stone-500 font-mono truncate">
+                                                            SKU: {it.sku}
+                                                          </span>
+                                                          {it.has_missing_cost && (
+                                                            <span
+                                                              className="inline-flex items-center px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[9px] whitespace-nowrap flex-shrink-0"
+                                                              title="Este item está sem preço de custo cadastrado na Tray"
+                                                            >
+                                                              ⚠️ Sem custo
+                                                            </span>
+                                                          )}
+                                                        </div>
                                                         <span className="text-stone-500 hover:text-stone-800 flex items-center gap-1 font-medium transition-colors flex-shrink-0">
                                                           <span>{isItemExpanded ? "recolher" : "ver detalhes"}</span>
                                                           <ChevronDownIcon
@@ -1518,10 +1549,31 @@ export function DashboardClient() {
                                               }`}
                                             />
                                           </span>
-                                          <strong className="text-stone-800 tabular-nums">-{money(o.cost_amount || 0)}</strong>
+                                          {o.has_missing_cost ? (
+                                            <strong className="text-amber-800 tabular-nums text-[11px]">
+                                              ⚠️ {(o.cost_amount || 0) > 0 ? `-${money(o.cost_amount || 0)} (parcial)` : "Não informado"}
+                                            </strong>
+                                          ) : (
+                                            <strong className="text-stone-800 tabular-nums">-{money(o.cost_amount || 0)}</strong>
+                                          )}
                                         </div>
                                         {isCostOpen && (
                                           <div className="mt-1.5 pt-1.5 border-t border-stone-200 text-[10px] space-y-1 text-stone-600">
+                                            {o.has_missing_cost && (
+                                              <div className="p-2 rounded bg-amber-50 border border-amber-200 text-amber-950 space-y-0.5 mb-1">
+                                                <p className="font-bold">⚠️ Custo não cadastrado na Tray:</p>
+                                                {(o.items || [])
+                                                  .filter((it) => it.has_missing_cost)
+                                                  .map((it, idx) => (
+                                                    <p key={it.sku || idx} className="text-[10px] truncate">
+                                                      • {it.name.replace(/<[^>]+>/g, " ").trim()} ({it.sku})
+                                                    </p>
+                                                  ))}
+                                                <p className="text-[9px] text-amber-800 pt-0.5">
+                                                  Preencha o Preço de Custo deste produto na Tray para liberar a apuração do lucro real.
+                                                </p>
+                                              </div>
+                                            )}
                                             <div className="flex justify-between text-stone-500 pb-0.5 border-b border-stone-100">
                                               <span>Cálculo Base:</span>
                                               <span className="tabular-nums font-mono text-stone-700">
@@ -1569,6 +1621,45 @@ export function DashboardClient() {
 
                                       {/* Sanfona 5: Lucro Limpo no Bolso */}
                                       {(() => {
+                                        if (o.has_missing_cost) {
+                                          return (
+                                            <div
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
+                                                toggleAccordion(`ord-profit-${o.id}`);
+                                              }}
+                                              className="p-2.5 rounded-lg border cursor-pointer transition bg-amber-50/70 border-amber-200"
+                                              title="Clique para ver por que o lucro está pendente"
+                                            >
+                                              <div className="flex justify-between items-center">
+                                                <span className="font-bold flex items-center gap-1.5 text-amber-900">
+                                                  <span>Lucro Limpo no Bolso:</span>
+                                                  <ChevronDownIcon
+                                                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                                      isProfitOpen ? "rotate-180" : ""
+                                                    }`}
+                                                  />
+                                                </span>
+                                                <span className="px-2 py-0.5 rounded text-[10px] font-bold border bg-amber-100 text-amber-950 border-amber-300">
+                                                  ⚠️ Pendente de custo
+                                                </span>
+                                              </div>
+                                              {isProfitOpen && (
+                                                <div className="mt-2 pt-2 border-t border-amber-200/80 text-[10px] space-y-1 text-amber-950">
+                                                  <p>
+                                                    Este pedido contém produto(s) sem custo cadastrado. Para não gerar margem artificial, o lucro líquido fica bloqueado até o cadastro do custo.
+                                                  </p>
+                                                  <div className="flex justify-between pt-0.5">
+                                                    <span>Renda Repassada (Venda − Taxas):</span>
+                                                    <strong className="tabular-nums">{money(netEstimatedRevenue)}</strong>
+                                                  </div>
+                                                </div>
+                                              )}
+                                            </div>
+                                          );
+                                        }
+
                                         const marginPct =
                                           o.net_margin_percent != null
                                             ? o.net_margin_percent
@@ -5086,9 +5177,13 @@ export function DashboardClient() {
                   return ((a.total || 0) - (b.total || 0)) * dir;
                 }
                 if (orderSortField === "net_profit") {
+                  if (a.has_missing_cost && !b.has_missing_cost) return 1;
+                  if (!a.has_missing_cost && b.has_missing_cost) return -1;
                   return ((a.net_profit || 0) - (b.net_profit || 0)) * dir;
                 }
                 if (orderSortField === "net_margin_percent") {
+                  if (a.has_missing_cost && !b.has_missing_cost) return 1;
+                  if (!a.has_missing_cost && b.has_missing_cost) return -1;
                   return ((a.net_margin_percent || 0) - (b.net_margin_percent || 0)) * dir;
                 }
                 if (orderSortField === "items_count") {

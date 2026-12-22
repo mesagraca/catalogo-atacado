@@ -791,13 +791,15 @@ export async function GET(request: Request) {
         percentage_commissions: number;
         fixed_fees: number;
         seller_shipping: number;
+        known_cost_gross: number;
+        known_cost_net_profit: number;
       }
     > = {
-      site: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
-      grupo_vip: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
-      shopee: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
-      mercadolivre: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
-      tiktok: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0 },
+      site: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0, known_cost_gross: 0, known_cost_net_profit: 0 },
+      grupo_vip: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0, known_cost_gross: 0, known_cost_net_profit: 0 },
+      shopee: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0, known_cost_gross: 0, known_cost_net_profit: 0 },
+      mercadolivre: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0, known_cost_gross: 0, known_cost_net_profit: 0 },
+      tiktok: { count: 0, gross: 0, cost: 0, commissions: 0, percentage_commissions: 0, fixed_fees: 0, seller_shipping: 0, known_cost_gross: 0, known_cost_net_profit: 0 },
     };
 
     const productStats = new Map<
@@ -836,6 +838,8 @@ export async function GET(request: Request) {
     let totalItemsRevenue = 0;
     let totalCmvCost = 0;
     let totalCommissions = 0;
+    let totalKnownCostGross = 0;
+    let totalKnownCostOperationalProfit = 0;
     let matchingOrdersCount = 0;
     let totalMissingCostsCount = 0;
 
@@ -927,12 +931,19 @@ export async function GET(request: Request) {
           appliedOrderTrayFixedFee = true;
         }
         const itemCost = costDetails.cost * qty;
-        const itemNetProfit = itemRevenue - itemCost - comm.total_fee;
+        const itemNetProfit = costDetails.has_missing_cost
+          ? 0
+          : itemRevenue - itemCost - comm.total_fee;
 
         const unitCost = costDetails.cost;
         const unitCommission = qty > 0 ? comm.total_fee / qty : 0;
-        const unitNetProfit = effectivePrice - unitCost - unitCommission;
-        const itemMarginPercent = effectivePrice > 0 ? (unitNetProfit / effectivePrice) * 100 : 0;
+        const unitNetProfit = costDetails.has_missing_cost
+          ? 0
+          : effectivePrice - unitCost - unitCommission;
+        const itemMarginPercent =
+          !costDetails.has_missing_cost && effectivePrice > 0
+            ? (unitNetProfit / effectivePrice) * 100
+            : 0;
 
         orderRevenue += itemRevenue;
         orderCmv += itemCost;
@@ -1045,9 +1056,10 @@ export async function GET(request: Request) {
       const sellerShippingCost = isMLFreeShippingSeller ? (shipmentValue || discountValue || 0) : 0;
       const thirdPartyShipping = shipmentValue > sellerShippingCost ? shipmentValue - sellerShippingCost : 0;
 
-      const orderNetProfit = normalizeNearZero(
+      const rawOrderNetProfit = normalizeNearZero(
         orderEffectiveTotal - orderCmv - orderTotalCommission - sellerShippingCost,
       );
+      const orderNetProfit = orderHasMissingCost ? 0 : rawOrderNetProfit;
       const orderCustomerPaid = Number(order.total || (orderEffectiveTotal + shipmentValue));
 
       channelStats[channel].count += 1;
@@ -1057,6 +1069,12 @@ export async function GET(request: Request) {
       channelStats[channel].percentage_commissions += orderPercentageComm;
       channelStats[channel].fixed_fees += orderFixedFees;
       channelStats[channel].seller_shipping += sellerShippingCost;
+      if (!orderHasMissingCost) {
+        channelStats[channel].known_cost_gross += orderEffectiveTotal;
+        channelStats[channel].known_cost_net_profit += orderNetProfit;
+        totalKnownCostGross += orderEffectiveTotal;
+        totalKnownCostOperationalProfit += orderNetProfit;
+      }
 
       totalGrossRevenue += orderEffectiveTotal;
       totalCustomerPaid += orderCustomerPaid;
@@ -1082,10 +1100,12 @@ export async function GET(request: Request) {
         dailyMap.set(orderDateKey, dayEntry);
       }
 
-      const orderNetMarginPercent = normalizeNearZero(
-        orderEffectiveTotal > 0 ? (orderNetProfit / orderEffectiveTotal) * 100 : 0,
-        0.05,
-      );
+      const orderNetMarginPercent = orderHasMissingCost
+        ? 0
+        : normalizeNearZero(
+            orderEffectiveTotal > 0 ? (orderNetProfit / orderEffectiveTotal) * 100 : 0,
+            0.05,
+          );
 
       // Apenas canais diretos (Site e Grupo VIP) possuem desconto comercial suportado pela loja;
       // em marketplaces, `discount` na Tray registra frete grátis e cupons pagos pela plataforma.
@@ -1164,15 +1184,15 @@ export async function GET(request: Request) {
       }
     }
 
-    // 6. Montar retorno final estruturado
-    const operationalProfit = totalGrossRevenue - totalCmvCost - totalCommissions - totalSellerShippingCost;
+    // 6. Montar retorno final estruturado (excluindo pedidos sem custo do Lucro Líquido para evitar margem fantasma)
+    const operationalProfit = totalKnownCostOperationalProfit;
     const finalNetProfit = operationalProfit - totalAdSpend;
 
     const channelsArray: ChannelPerformance[] = (
       Object.keys(channelStats) as SalesChannel[]
     ).map((c) => {
       const s = channelStats[c];
-      const net = s.gross - s.cost - s.commissions - s.seller_shipping;
+      const net = s.known_cost_net_profit;
       const effectiveRate = s.gross > 0 ? (s.commissions / s.gross) * 100 : 0;
       return {
         channel: c,
@@ -1186,7 +1206,7 @@ export async function GET(request: Request) {
         seller_shipping: s.seller_shipping,
         effective_commission_rate: effectiveRate,
         net_profit: net,
-        net_margin_percent: s.gross > 0 ? (net / s.gross) * 100 : 0,
+        net_margin_percent: s.known_cost_gross > 0 ? (net / s.known_cost_gross) * 100 : 0,
       };
     });
 
@@ -1393,18 +1413,14 @@ export async function GET(request: Request) {
         platform_commissions: totalCommissions,
         operational_profit: operationalProfit,
         operational_margin_percent:
-          totalItemsRevenue > 0
-            ? (operationalProfit / totalItemsRevenue) * 100
-            : totalCustomerPaid > 0
-            ? (operationalProfit / totalCustomerPaid) * 100
+          totalKnownCostGross > 0
+            ? (operationalProfit / totalKnownCostGross) * 100
             : 0,
         total_ad_spend: totalAdSpend,
         final_net_profit: finalNetProfit,
         final_net_margin_percent:
-          totalItemsRevenue > 0
-            ? (finalNetProfit / totalItemsRevenue) * 100
-            : totalCustomerPaid > 0
-            ? (finalNetProfit / totalCustomerPaid) * 100
+          totalKnownCostGross > 0
+            ? (finalNetProfit / totalKnownCostGross) * 100
             : 0,
         average_ticket: matchingOrdersCount > 0 ? (totalCustomerPaid > 0 ? totalCustomerPaid : totalGrossRevenue) / matchingOrdersCount : 0,
         overall_roas: overallRoas,
