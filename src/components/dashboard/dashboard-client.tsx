@@ -5020,7 +5020,7 @@ export function DashboardClient() {
                 dotCls?: string;
                 count: number;
               }> = [
-                { key: "todos", label: "Todos canais", count: statusScopedOrders.length },
+                { key: "todos", label: "Todos", count: statusScopedOrders.length },
                 {
                   key: "site",
                   label: "Loja Virtual",
@@ -5105,7 +5105,7 @@ export function DashboardClient() {
               return (
                 <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-5 sm:p-6">
                   {/* Cabeçalho em 2 Camadas (Toolbar Estruturada) */}
-                  <div className="space-y-4 mb-5">
+                  <div className="space-y-3.5 mb-5">
                     {/* Linha 1: Identidade à esquerda + Busca e Ordenação alinhadas à direita */}
                     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                       <div className="min-w-0">
@@ -5114,11 +5114,17 @@ export function DashboardClient() {
                             Últimos Pedidos Recebidos
                           </h2>
                           {data?.start_date && data?.end_date && (
-                            <span className="text-[11px] font-semibold bg-stone-100 text-stone-700 border border-stone-200 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums">
+                            <span className="text-[11px] font-semibold bg-stone-100 text-stone-600 border border-stone-200/90 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums">
                               <span>{formatDateBR(data.start_date)} a {formatDateBR(data.end_date)}</span>
                             </span>
                           )}
-                          <span className="text-[11px] font-semibold bg-amber-50 text-amber-950 border border-amber-200/80 px-2 py-0.5 rounded-full tabular-nums">
+                          <span
+                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums border ${
+                              hasActiveOrderFilters
+                                ? "bg-amber-950 text-white border-amber-950"
+                                : "bg-amber-50 text-amber-950 border-amber-200/80"
+                            }`}
+                          >
                             {hasActiveOrderFilters
                               ? `${sortedOrders.length} de ${allOrders.length} pedidos`
                               : `${allOrders.length} ${allOrders.length === 1 ? "pedido" : "pedidos"}`}
@@ -5130,10 +5136,10 @@ export function DashboardClient() {
                       </div>
 
                       <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-shrink-0">
-                        <div className="relative w-full sm:w-72">
+                        <div className="relative w-full sm:w-80">
                           <input
                             type="text"
-                            placeholder="Buscar nº, cidade, produto ou SKU..."
+                            placeholder="Buscar pedido, produto, cidade ou SKU"
                             value={orderSearch}
                             onChange={(e) => setOrderSearch(e.target.value)}
                             className="text-xs bg-stone-50 focus:bg-white border border-stone-300 rounded-xl pl-9 pr-8 py-2 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-950/15 focus:border-amber-950 w-full h-[38px] transition"
@@ -5194,154 +5200,231 @@ export function DashboardClient() {
                       </div>
                     </div>
 
-                    {/* Linha 2: Barra de Fases / Status em largura confortável */}
-                    <div className="pt-3.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="flex items-center bg-stone-100/90 border border-stone-200/70 p-1 rounded-xl gap-1 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none max-w-full">
-                        {/* Todos */}
-                        <button
-                          type="button"
-                          onClick={() => setOrderStatusFilter("todos")}
-                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center justify-center cursor-pointer tabular-nums ${
-                            orderStatusFilter === "todos"
-                              ? "bg-white text-stone-900 shadow-2xs font-bold"
-                              : "text-stone-600 hover:text-stone-900"
-                          }`}
-                        >
-                          Todos ({channelScopedOrders.length})
-                        </button>
-
-                        {/* A Enviar */}
-                        <button
-                          type="button"
-                          onClick={() => setOrderStatusFilter("a_enviar")}
-                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
-                            orderStatusFilter === "a_enviar"
-                              ? "bg-amber-800 text-white shadow-2xs font-bold"
-                              : "text-amber-900 hover:bg-amber-100/70"
-                          }`}
-                          title="Filtrar pedidos com pagamento aprovado que aguardam separação e envio"
-                        >
-                          <span className="w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse" />
-                          A Enviar ({countAEnviar})
-                        </button>
-
-                        {/* Enviados */}
-                        <button
-                          type="button"
-                          onClick={() => setOrderStatusFilter("enviados")}
-                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
-                            orderStatusFilter === "enviados"
-                              ? "bg-sky-800 text-white shadow-2xs font-bold"
-                              : "text-sky-900 hover:bg-sky-100/70"
-                          }`}
-                          title="Filtrar pedidos despachados e em transporte"
-                        >
-                          <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "enviados" ? "bg-sky-300" : "bg-sky-500"}`} />
-                          Enviados ({countEnviados})
-                        </button>
-
-                        {/* Finalizados */}
-                        <button
-                          type="button"
-                          onClick={() => setOrderStatusFilter("finalizados")}
-                          className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
-                            orderStatusFilter === "finalizados"
-                              ? "bg-emerald-800 text-white shadow-2xs font-bold"
-                              : "text-emerald-900 hover:bg-emerald-100/70"
-                          }`}
-                          title="Filtrar pedidos com entrega confirmada e ciclo 100% concluído"
-                        >
-                          <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "finalizados" ? "bg-emerald-300" : "bg-emerald-500"}`} />
-                          Finalizados ({countFinalizados})
-                        </button>
-
-                        {/* Cancelados (se houver ou se selecionado) */}
-                        {(countCancelados > 0 || orderStatusFilter === "cancelados") && (
+                    {/* Linha 2: Painel Unificado de Filtros (Status + Canal alinhados) */}
+                    <div className="bg-stone-50/80 border border-stone-200/80 rounded-xl px-3.5 py-2 divide-y divide-stone-200/70">
+                      {/* Sub-linha 1: Status */}
+                      <div className="flex items-center gap-2.5 pb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 w-12 flex-shrink-0 select-none">
+                          Status
+                        </span>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none flex-1 min-w-0">
+                          {/* Todos */}
                           <button
                             type="button"
-                            onClick={() => setOrderStatusFilter("cancelados")}
-                            className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
-                              orderStatusFilter === "cancelados"
-                                ? "bg-rose-800 text-white shadow-2xs font-bold"
-                                : "text-rose-900 hover:bg-rose-100/70"
+                            onClick={() => setOrderStatusFilter("todos")}
+                            className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                              orderStatusFilter === "todos"
+                                ? "bg-white text-stone-900 border-stone-300 shadow-2xs font-bold"
+                                : "border-transparent text-stone-600 hover:text-stone-900 hover:bg-white/80"
                             }`}
-                            title="Filtrar pedidos cancelados ou estornados"
                           >
-                            <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "cancelados" ? "bg-rose-300" : "bg-rose-500"}`} />
-                            Cancelados ({countCancelados})
+                            <span>Todos</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                orderStatusFilter === "todos"
+                                  ? "bg-stone-100 text-stone-700"
+                                  : "bg-stone-200/70 text-stone-600"
+                              }`}
+                            >
+                              {channelScopedOrders.length}
+                            </span>
                           </button>
-                        )}
 
-                        {/* Aguardando Pagamento (se houver ou se selecionado) */}
-                        {(countAguardandoPgto > 0 || orderStatusFilter === "aguardando_pgto") && (
+                          {/* A Enviar */}
                           <button
                             type="button"
-                            onClick={() => setOrderStatusFilter("aguardando_pgto")}
-                            className={`px-3 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
-                              orderStatusFilter === "aguardando_pgto"
-                                ? "bg-yellow-700 text-white shadow-2xs font-bold"
-                                : "text-yellow-950 hover:bg-yellow-100/70"
+                            onClick={() => setOrderStatusFilter("a_enviar")}
+                            className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                              orderStatusFilter === "a_enviar"
+                                ? "bg-amber-800 text-white border-amber-800 shadow-2xs font-bold"
+                                : "border-transparent text-amber-900 hover:bg-amber-100/70"
                             }`}
-                            title="Filtrar pedidos aguardando confirmação do pagamento"
+                            title="Filtrar pedidos com pagamento aprovado que aguardam separação e envio"
                           >
-                            <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "aguardando_pgto" ? "bg-yellow-300" : "bg-yellow-500"}`} />
-                            Aguardando Pgto ({countAguardandoPgto})
+                            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse" />
+                            <span>A Enviar</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                orderStatusFilter === "a_enviar"
+                                  ? "bg-white/20 text-white"
+                                  : "bg-amber-100/90 text-amber-900"
+                              }`}
+                            >
+                              {countAEnviar}
+                            </span>
                           </button>
-                        )}
-                      </div>
 
-                      {/* Filtro Rápido por Canal */}
-                      <div className="flex items-center bg-stone-100/90 border border-stone-200/70 p-1 rounded-xl gap-1 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none max-w-full">
-                        {orderChannelOptions
-                          .filter((opt) => opt.key === "todos" || opt.count > 0 || orderChannelFilter === opt.key)
-                          .map((opt) => {
-                            const active = orderChannelFilter === opt.key;
-                            return (
-                              <button
-                                key={opt.key}
-                                type="button"
-                                onClick={() => setOrderChannelFilter(opt.key)}
-                                className={`px-2.5 py-1.5 min-h-[34px] rounded-lg transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
-                                  active
-                                    ? "bg-amber-950 text-white shadow-2xs font-bold"
-                                    : "text-stone-600 hover:text-stone-900 hover:bg-white/70"
+                          {/* Enviados */}
+                          <button
+                            type="button"
+                            onClick={() => setOrderStatusFilter("enviados")}
+                            className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                              orderStatusFilter === "enviados"
+                                ? "bg-sky-800 text-white border-sky-800 shadow-2xs font-bold"
+                                : "border-transparent text-sky-900 hover:bg-sky-100/70"
+                            }`}
+                            title="Filtrar pedidos despachados e em transporte"
+                          >
+                            <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "enviados" ? "bg-sky-300" : "bg-sky-500"}`} />
+                            <span>Enviados</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                orderStatusFilter === "enviados"
+                                  ? "bg-white/20 text-white"
+                                  : "bg-sky-100/90 text-sky-900"
+                              }`}
+                            >
+                              {countEnviados}
+                            </span>
+                          </button>
+
+                          {/* Finalizados */}
+                          <button
+                            type="button"
+                            onClick={() => setOrderStatusFilter("finalizados")}
+                            className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                              orderStatusFilter === "finalizados"
+                                ? "bg-emerald-800 text-white border-emerald-800 shadow-2xs font-bold"
+                                : "border-transparent text-emerald-900 hover:bg-emerald-100/70"
+                            }`}
+                            title="Filtrar pedidos com entrega confirmada e ciclo 100% concluído"
+                          >
+                            <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "finalizados" ? "bg-emerald-300" : "bg-emerald-500"}`} />
+                            <span>Finalizados</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                orderStatusFilter === "finalizados"
+                                  ? "bg-white/20 text-white"
+                                  : "bg-emerald-100/90 text-emerald-900"
+                              }`}
+                            >
+                              {countFinalizados}
+                            </span>
+                          </button>
+
+                          {/* Cancelados (se houver ou se selecionado) */}
+                          {(countCancelados > 0 || orderStatusFilter === "cancelados") && (
+                            <button
+                              type="button"
+                              onClick={() => setOrderStatusFilter("cancelados")}
+                              className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                                orderStatusFilter === "cancelados"
+                                  ? "bg-rose-800 text-white border-rose-800 shadow-2xs font-bold"
+                                  : "border-transparent text-rose-900 hover:bg-rose-100/70"
+                              }`}
+                              title="Filtrar pedidos cancelados ou estornados"
+                            >
+                              <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "cancelados" ? "bg-rose-300" : "bg-rose-500"}`} />
+                              <span>Cancelados</span>
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                  orderStatusFilter === "cancelados"
+                                    ? "bg-white/20 text-white"
+                                    : "bg-rose-100/90 text-rose-900"
                                 }`}
                               >
-                                {opt.iconSrc && (
-                                  <img
-                                    src={opt.iconSrc}
-                                    alt=""
-                                    className="w-3.5 h-3.5 object-contain rounded-xs flex-shrink-0"
-                                  />
-                                )}
-                                {opt.dotCls && (
-                                  <span
-                                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                                      active ? "bg-purple-300" : opt.dotCls
-                                    }`}
-                                  />
-                                )}
-                                <span>
-                                  {opt.label} ({opt.count})
-                                </span>
-                              </button>
-                            );
-                          })}
+                                {countCancelados}
+                              </span>
+                            </button>
+                          )}
+
+                          {/* Aguardando Pagamento (se houver ou se selecionado) */}
+                          {(countAguardandoPgto > 0 || orderStatusFilter === "aguardando_pgto") && (
+                            <button
+                              type="button"
+                              onClick={() => setOrderStatusFilter("aguardando_pgto")}
+                              className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                                orderStatusFilter === "aguardando_pgto"
+                                  ? "bg-yellow-700 text-white border-yellow-700 shadow-2xs font-bold"
+                                  : "border-transparent text-yellow-950 hover:bg-yellow-100/70"
+                              }`}
+                              title="Filtrar pedidos aguardando confirmação do pagamento"
+                            >
+                              <span className={`w-2 h-2 rounded-full ${orderStatusFilter === "aguardando_pgto" ? "bg-yellow-300" : "bg-yellow-500"}`} />
+                              <span>Aguardando Pgto</span>
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                  orderStatusFilter === "aguardando_pgto"
+                                    ? "bg-white/20 text-white"
+                                    : "bg-yellow-100/90 text-yellow-950"
+                                }`}
+                              >
+                                {countAguardandoPgto}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+
+                        {hasActiveOrderFilters && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrderStatusFilter("todos");
+                              setOrderChannelFilter("todos");
+                              setOrderSearch("");
+                            }}
+                            className="text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2.5 py-1 rounded-lg transition cursor-pointer flex-shrink-0 whitespace-nowrap"
+                          >
+                            ✕ Limpar filtros
+                          </button>
+                        )}
                       </div>
 
-                      {hasActiveOrderFilters && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOrderStatusFilter("todos");
-                            setOrderChannelFilter("todos");
-                            setOrderSearch("");
-                          }}
-                          className="text-xs font-semibold text-stone-500 hover:text-amber-950 underline underline-offset-2 cursor-pointer px-1"
-                        >
-                          Limpar filtros
-                        </button>
-                      )}
+                      {/* Sub-linha 2: Canal */}
+                      <div className="flex items-center gap-2.5 pt-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 w-12 flex-shrink-0 select-none">
+                          Canal
+                        </span>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none flex-1 min-w-0">
+                          {orderChannelOptions
+                            .filter((opt) => opt.key === "todos" || opt.count > 0 || orderChannelFilter === opt.key)
+                            .map((opt) => {
+                              const active = orderChannelFilter === opt.key;
+                              const isNeutralAll = opt.key === "todos";
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => setOrderChannelFilter(opt.key)}
+                                  className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                                    active
+                                      ? isNeutralAll
+                                        ? "bg-white text-stone-900 border-stone-300 shadow-2xs font-bold"
+                                        : "bg-amber-950 text-white border-amber-950 shadow-2xs font-bold"
+                                      : "border-transparent text-stone-600 hover:text-stone-900 hover:bg-white/80"
+                                  }`}
+                                >
+                                  {opt.iconSrc && (
+                                    <img
+                                      src={opt.iconSrc}
+                                      alt=""
+                                      className="w-3.5 h-3.5 object-contain rounded-xs flex-shrink-0"
+                                    />
+                                  )}
+                                  {opt.dotCls && (
+                                    <span
+                                      className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                                        active && !isNeutralAll ? "bg-purple-300" : opt.dotCls
+                                      }`}
+                                    />
+                                  )}
+                                  <span>{opt.label}</span>
+                                  <span
+                                    className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                      active
+                                        ? isNeutralAll
+                                          ? "bg-stone-100 text-stone-700"
+                                          : "bg-white/20 text-white"
+                                        : "bg-stone-200/70 text-stone-600"
+                                    }`}
+                                  >
+                                    {opt.count}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
                     </div>
                   </div>
 
