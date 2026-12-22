@@ -1046,7 +1046,7 @@ export async function GET(request: Request) {
           pack_description: costDetails.pack_description,
         });
 
-        const statKey = liveTrayProduct?.sku || prod.reference || `ID-${prod.product_id}`;
+        const statKey = `${channel}:${liveTrayProduct?.sku || prod.reference || `ID-${prod.product_id}`}`;
         const existing = productStats.get(statKey) || {
           id: prod.product_id,
           sku: liveTrayProduct?.sku || prod.reference || "S/ REF",

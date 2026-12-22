@@ -678,6 +678,7 @@ export function DashboardClient() {
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatusFilter>("todos");
   type OrderChannelFilter = "todos" | "site" | "grupo_vip" | "shopee" | "mercadolivre" | "tiktok";
   const [orderChannelFilter, setOrderChannelFilter] = useState<OrderChannelFilter>("todos");
+  const [productChannelFilter, setProductChannelFilter] = useState<OrderChannelFilter>("todos");
   type OrderSortField = "date" | "id" | "total" | "net_profit" | "net_margin_percent" | "items_count";
   const [orderSortField, setOrderSortField] = useState<OrderSortField>("date");
   const [orderSortAsc, setOrderSortAsc] = useState<boolean>(false);
@@ -4235,6 +4236,133 @@ export function DashboardClient() {
                 </div>
               </div>
 
+              {/* Barra Rápida de Filtro por Canal na aba Produtos */}
+              {(() => {
+                const rawProdList = showAllTimeProducts
+                  ? (data?.all_time_products || [])
+                  : (data?.products || []);
+                const searchScopedProds = rawProdList.filter((p) => {
+                  if (!productSearch.trim()) return true;
+                  const q = productSearch.toLowerCase().trim();
+                  return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+                });
+                const prodChannelOptions: Array<{
+                  key: OrderChannelFilter;
+                  label: string;
+                  iconSrc?: string;
+                  dotCls?: string;
+                  count: number;
+                }> = [
+                  { key: "todos", label: "Todos", count: searchScopedProds.length },
+                  {
+                    key: "site",
+                    label: "Loja Virtual",
+                    iconSrc: "/icons/tray.png",
+                    count: searchScopedProds.filter((p) => getChannelKey(p.main_channel) === "site").length,
+                  },
+                  {
+                    key: "grupo_vip",
+                    label: "Grupo VIP",
+                    dotCls: "bg-purple-500",
+                    count: searchScopedProds.filter((p) => getChannelKey(p.main_channel) === "grupo_vip").length,
+                  },
+                  {
+                    key: "shopee",
+                    label: "Shopee",
+                    iconSrc: "/icons/shopee.png",
+                    count: searchScopedProds.filter((p) => getChannelKey(p.main_channel) === "shopee").length,
+                  },
+                  {
+                    key: "mercadolivre",
+                    label: "Mercado Livre",
+                    iconSrc: "/icons/mercadolivre.png",
+                    count: searchScopedProds.filter((p) => getChannelKey(p.main_channel) === "mercadolivre").length,
+                  },
+                  {
+                    key: "tiktok",
+                    label: "TikTok Shop",
+                    iconSrc: "/icons/tiktok.ico",
+                    count: searchScopedProds.filter((p) => getChannelKey(p.main_channel) === "tiktok").length,
+                  },
+                ];
+                const hasProdFilters =
+                  productChannelFilter !== "todos" || productSearch.trim().length > 0;
+
+                return (
+                  <div className="bg-stone-50/80 border border-stone-200/80 rounded-xl px-3.5 py-2 mb-4 flex items-center gap-2.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 w-12 flex-shrink-0 select-none">
+                      Canal
+                    </span>
+                    <div className="flex items-center gap-1.5 text-xs font-semibold overflow-x-auto whitespace-nowrap scrollbar-none flex-1 min-w-0">
+                      {prodChannelOptions
+                        .filter(
+                          (opt) =>
+                            opt.key === "todos" ||
+                            opt.count > 0 ||
+                            productChannelFilter === opt.key,
+                        )
+                        .map((opt) => {
+                          const active = productChannelFilter === opt.key;
+                          const isNeutralAll = opt.key === "todos";
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => setProductChannelFilter(opt.key)}
+                              className={`px-2.5 py-1 min-h-[30px] rounded-lg border transition active:scale-[0.98] inline-flex items-center gap-1.5 justify-center cursor-pointer tabular-nums ${
+                                active
+                                  ? isNeutralAll
+                                    ? "bg-white text-stone-900 border-stone-300 shadow-2xs font-bold"
+                                    : "bg-amber-950 text-white border-amber-950 shadow-2xs font-bold"
+                                  : "border-transparent text-stone-600 hover:text-stone-900 hover:bg-white/80"
+                              }`}
+                            >
+                              {opt.iconSrc && (
+                                <img
+                                  src={opt.iconSrc}
+                                  alt=""
+                                  className="w-3.5 h-3.5 object-contain rounded-xs flex-shrink-0"
+                                />
+                              )}
+                              {opt.dotCls && (
+                                <span
+                                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                                    active && !isNeutralAll ? "bg-purple-300" : opt.dotCls
+                                  }`}
+                                />
+                              )}
+                              <span>{opt.label}</span>
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded-md leading-none ${
+                                  active
+                                    ? isNeutralAll
+                                      ? "bg-stone-100 text-stone-700"
+                                      : "bg-white/20 text-white"
+                                    : "bg-stone-200/70 text-stone-600"
+                                }`}
+                              >
+                                {opt.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                    {hasProdFilters && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProductChannelFilter("todos");
+                          setProductSearch("");
+                        }}
+                        className="text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2.5 py-1 rounded-lg transition cursor-pointer flex-shrink-0 whitespace-nowrap"
+                      >
+                        ✕ Limpar filtros
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm min-w-[980px]">
                   <thead className="bg-stone-50 text-stone-600 font-semibold border-b border-stone-200 uppercase text-[11px] tracking-wider whitespace-nowrap">
@@ -4345,6 +4473,12 @@ export function DashboardClient() {
                         : (data?.products || []);
 
                       const list = baseList.filter((p) => {
+                        if (
+                          productChannelFilter !== "todos" &&
+                          getChannelKey(p.main_channel) !== productChannelFilter
+                        ) {
+                          return false;
+                        }
                         if (!productSearch) return true;
                         const q = productSearch.toLowerCase().trim();
                         return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
@@ -4403,7 +4537,8 @@ export function DashboardClient() {
                         const channelKey = getChannelKey(p.main_channel);
                         const cfg = CHANNEL_CONFIG[channelKey];
                         const Icon = cfg.Icon;
-                        const isExpanded = !!expandedProductSkus[p.sku];
+                        const prodRowKey = `${channelKey}::${p.sku || idx}`;
+                        const isExpanded = !!expandedProductSkus[prodRowKey];
                         const unitAvgPrice = p.units_sold > 0 ? p.total_revenue / p.units_sold : 0;
                         const unitCost = p.units_sold > 0 ? p.total_cost / p.units_sold : 0;
                         const unitCommission = p.units_sold > 0 ? p.total_commissions / p.units_sold : 0;
@@ -4424,11 +4559,11 @@ export function DashboardClient() {
                         }
 
                         return (
-                          <Fragment key={p.sku || idx}>
+                          <Fragment key={prodRowKey}>
                             <tr
                               onClick={() => {
                                 if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                toggleProductExpanded(p.sku);
+                                toggleProductExpanded(prodRowKey);
                               }}
                               className={`transition cursor-pointer ${
                                 isExpanded ? "bg-amber-50/50" : "hover:bg-stone-50/80"
@@ -4579,20 +4714,16 @@ export function DashboardClient() {
                                     const isKit = p.name.toLowerCase().includes("kit");
                                     const packMatch = p.name.match(/kit\s*(\d+)/i);
                                     const packSize = packMatch ? Number(packMatch[1]) : 1;
-                                    const unitPctComm = p.units_sold > 0 && p.percentage_commissions ? p.percentage_commissions / p.units_sold : 0;
-                                    const unitFixFee = p.units_sold > 0 && p.fixed_fees ? p.fixed_fees / p.units_sold : (unitCommission - unitPctComm);
-                                    const isFeeUnitExpanded = expandedFeeSku === `unit-${p.sku}`;
+                                    const unitPctComm = p.units_sold > 0 && p.percentage_commissions != null ? p.percentage_commissions / p.units_sold : 0;
+                                    const unitFixFee = p.units_sold > 0 && p.fixed_fees != null ? p.fixed_fees / p.units_sold : Math.max(0, unitCommission - unitPctComm);
+                                    const isFeeUnitExpanded = expandedFeeSku === `unit-${prodRowKey}`;
+                                    const isDirectTrayChannel = channelKey === "site" || channelKey === "grupo_vip";
 
-                                    const channelRateStr =
+                                    const exactPctRate =
                                       unitAvgPrice > 0 && unitPctComm > 0
-                                        ? `${Math.round((unitPctComm / unitAvgPrice) * 100)}%`
-                                        : channelKey === "shopee"
-                                        ? "20%"
-                                        : channelKey === "mercadolivre"
-                                        ? "16%"
-                                        : channelKey === "tiktok"
-                                        ? "7%"
-                                        : "3,5%";
+                                        ? (unitPctComm / unitAvgPrice) * 100
+                                        : 0;
+                                    const channelRateStr = `${exactPctRate.toFixed(2).replace(".", ",")}%`;
 
                                     const isNegativeProfit = unitProfit < 0 || p.net_profit < 0;
                                     const marginColorStyle =
@@ -4656,18 +4787,18 @@ export function DashboardClient() {
                                               onClick={(e) => {
                                                 e.stopPropagation();
                                                 if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                                    toggleAllProductDetails(p.sku);
+                                                    toggleAllProductDetails(prodRowKey);
                                               }}
                                               className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-900 bg-stone-100 hover:bg-stone-200/80 px-3 py-1.5 rounded-lg border border-stone-200 transition select-none cursor-pointer flex-shrink-0 self-start sm:self-auto"
                                               title="Expandir ou recolher todos os 4 blocos de detalhes ao mesmo tempo"
                                             >
                                               <ChevronDownIcon
                                                 className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                                  openAccordions[`prod-details-${p.sku}`] ? "rotate-180 text-stone-800" : "text-stone-500"
+                                                  openAccordions[`prod-details-${prodRowKey}`] ? "rotate-180 text-stone-800" : "text-stone-500"
                                                 }`}
                                               />
                                               <span>
-                                                {openAccordions[`prod-details-${p.sku}`]
+                                                {openAccordions[`prod-details-${prodRowKey}`]
                                                   ? "Recolher todos os detalhes"
                                                   : "Expandir todos os detalhes"}
                                               </span>
@@ -4678,7 +4809,7 @@ export function DashboardClient() {
                                           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 w-full text-xs">
                                             {/* 1. Preço Médio Realizado com Referência do Anúncio */}
                                             {(() => {
-                                              const isDetailsOpen = !!openAccordions[`prod-details-${p.sku}`];
+                                              const isDetailsOpen = !!openAccordions[`prod-details-${prodRowKey}`];
                                               const isRevOpen = isDetailsOpen;
                                               const listingPrice = p.channel_listing_price;
                                               const hasListingPrice = listingPrice != null && listingPrice > 0;
@@ -4692,7 +4823,7 @@ export function DashboardClient() {
                                                   onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                                    toggleAllProductDetails(p.sku);
+                                                    toggleAllProductDetails(prodRowKey);
                                                   }}
                                                   className="bg-stone-50 hover:bg-stone-100/70 p-2.5 rounded-lg border border-stone-200 cursor-pointer transition flex flex-col justify-between min-w-0 overflow-hidden"
                                                   title="Clique para expandir ou recolher todos os detalhes deste produto"
@@ -4781,7 +4912,7 @@ export function DashboardClient() {
 
                                             {/* 2. Custo Fábrica (Sanfona) */}
                                             {(() => {
-                                              const isCostOpen = !!openAccordions[`prod-details-${p.sku}`];
+                                              const isCostOpen = !!openAccordions[`prod-details-${prodRowKey}`];
                                               const isMissingCost = p.has_missing_cost || (unitCost === 0 && !p.is_own_production);
 
                                               return (
@@ -4789,7 +4920,7 @@ export function DashboardClient() {
                                                   onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                                    toggleAllProductDetails(p.sku);
+                                                    toggleAllProductDetails(prodRowKey);
                                                   }}
                                                   className="bg-stone-50 hover:bg-stone-100/70 p-2.5 rounded-lg border border-stone-200 cursor-pointer transition flex flex-col justify-between min-w-0 overflow-hidden"
                                                   title="Clique para expandir ou recolher todos os detalhes deste produto"
@@ -4881,27 +5012,23 @@ export function DashboardClient() {
 
                                             {/* 3. Sanfona Interativa da Taxa do Canal */}
                                             {(() => {
-                                              const isTaxOpen = !!openAccordions[`prod-details-${p.sku}`] || isFeeUnitExpanded;
-                                              const isShopee = channelKey === "shopee";
-                                              const shopeeCommLiquid = isShopee ? unitAvgPrice * 0.186 : unitPctComm;
-                                              const shopeeTransFee = isShopee ? unitAvgPrice * 0.014 : 0;
-                                              const effectiveFeePerUnit = isShopee ? 4.5 : (unitFixFee > 0 ? unitFixFee : 0);
-                                              const effectiveRatePercent = unitAvgPrice > 0 ? (unitCommission / unitAvgPrice) * 100 : (isShopee ? 20 : 16);
-                                              const fixedFeePct = unitAvgPrice > 0 ? (effectiveFeePerUnit / unitAvgPrice) * 100 : 0;
+                                              const isTaxOpen = !!openAccordions[`prod-details-${prodRowKey}`] || isFeeUnitExpanded;
+                                              const effectiveFeePerUnit = Math.max(0, unitFixFee);
+                                              const effectiveRatePercent = unitAvgPrice > 0 ? (unitCommission / unitAvgPrice) * 100 : 0;
 
                                               return (
                                                 <div
                                                   onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                                    toggleAllProductDetails(p.sku);
+                                                    toggleAllProductDetails(prodRowKey);
                                                   }}
                                                   className="bg-orange-50/70 hover:bg-orange-50 p-2.5 rounded-lg border border-orange-200 cursor-pointer transition flex flex-col justify-between min-w-0 overflow-hidden"
                                                   title="Clique para expandir ou recolher todos os detalhes deste produto"
                                                 >
                                                   <div className="flex items-center justify-between">
                                                     <span className="text-orange-900 block text-[10px] uppercase font-bold">
-                                                      Taxa ({percent(effectiveRatePercent)})
+                                                      Taxa ({effectiveRatePercent.toFixed(2).replace(".", ",")}%)
                                                     </span>
                                                     <ChevronDownIcon
                                                       className={`w-3.5 h-3.5 transition-transform duration-200 ${
@@ -4913,31 +5040,42 @@ export function DashboardClient() {
                                                     -{money(unitCommission)}
                                                   </strong>
                                                   <span className="text-[10px] text-orange-600/80 block">
-                                                    retenção por venda
+                                                    retenção média por {isKit ? "kit" : "un"}
                                                   </span>
 
                                                   {isTaxOpen && (
                                                     <div className="mt-2 pt-2 border-t border-orange-200 text-[10px] space-y-1 text-orange-950">
-                                                      <div className="flex justify-between gap-1 items-center">
-                                                        <span>Comissão Líquida ({isShopee ? "18,6%" : channelRateStr}):</span>
-                                                        <strong className="text-orange-900 tabular-nums whitespace-nowrap">
-                                                          -{money(shopeeCommLiquid)}
-                                                        </strong>
-                                                      </div>
-                                                      {isShopee && (
-                                                        <div className="flex justify-between gap-1 pl-1 text-stone-600 items-center">
-                                                          <span>Transação (1,40%):</span>
-                                                          <strong className="text-orange-900 tabular-nums whitespace-nowrap">-{money(shopeeTransFee)}</strong>
+                                                      {unitPctComm > 0 && (
+                                                        <div className="flex justify-between gap-1 items-center">
+                                                          <span>
+                                                            {isDirectTrayChannel
+                                                              ? `Tarifa Percentual (${channelRateStr}):`
+                                                              : `Comissão do Canal (${channelRateStr}):`}
+                                                          </span>
+                                                          <strong className="text-orange-900 tabular-nums whitespace-nowrap">
+                                                            -{money(unitPctComm)}
+                                                          </strong>
                                                         </div>
                                                       )}
-                                                      <div className="flex justify-between gap-1 items-center">
-                                                        <span>Taxa Fixa ({percent(fixedFeePct)}):</span>
-                                                        <strong className="text-orange-900 tabular-nums whitespace-nowrap">
-                                                          -{money(effectiveFeePerUnit)}
-                                                        </strong>
-                                                      </div>
+                                                      {effectiveFeePerUnit > 0 && (
+                                                        <div className="flex justify-between gap-1 items-center">
+                                                          <span>
+                                                            {isDirectTrayChannel
+                                                              ? "Taxa Fixa (R$ / pedido):"
+                                                              : "Taxa Fixa (R$ / un):"}
+                                                          </span>
+                                                          <strong className="text-orange-900 tabular-nums whitespace-nowrap">
+                                                            -{money(effectiveFeePerUnit)}
+                                                          </strong>
+                                                        </div>
+                                                      )}
+                                                      {isDirectTrayChannel && (
+                                                        <p className="text-[9px] text-orange-800/80 leading-snug">
+                                                          Calculado conforme a forma de pagamento real de cada pedido na Tray (Pix, Cartão 30d, Boleto ou Manual).
+                                                        </p>
+                                                      )}
                                                       <div className="flex justify-between gap-1 pt-1 border-t border-orange-200/80 font-bold items-center">
-                                                        <span>Total Taxas:</span>
+                                                        <span>Total Taxas ({p.units_sold} {isKit ? "kits" : "un"}):</span>
                                                         <span className="tabular-nums whitespace-nowrap">-{money(p.total_commissions)}</span>
                                                       </div>
                                                     </div>
@@ -4948,7 +5086,7 @@ export function DashboardClient() {
 
                                             {/* 4. Lucro Líquido Unitário (Sanfona e cor dinâmica) */}
                                             {(() => {
-                                              const isProfitOpen = !!openAccordions[`prod-details-${p.sku}`];
+                                              const isProfitOpen = !!openAccordions[`prod-details-${prodRowKey}`];
                                               const isMissingCost = p.has_missing_cost || (unitCost === 0 && !p.is_own_production);
 
                                               if (isMissingCost) {
@@ -4957,7 +5095,7 @@ export function DashboardClient() {
                                                     onClick={(e) => {
                                                       e.stopPropagation();
                                                       if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                                      toggleAllProductDetails(p.sku);
+                                                      toggleAllProductDetails(prodRowKey);
                                                     }}
                                                     className="bg-stone-50 hover:bg-stone-100/70 p-2.5 rounded-lg border border-stone-200 cursor-pointer transition flex flex-col justify-between min-w-0 overflow-hidden"
                                                     title="Clique para expandir ou recolher todos os detalhes deste produto"
@@ -5000,7 +5138,7 @@ export function DashboardClient() {
                                                   onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (typeof window !== "undefined" && window.getSelection()?.toString().trim().length) return;
-                                                    toggleAllProductDetails(p.sku);
+                                                    toggleAllProductDetails(prodRowKey);
                                                   }}
                                                   className={`${marginColorStyle.bg} hover:brightness-98 p-2.5 rounded-lg border cursor-pointer transition flex flex-col justify-between min-w-0 overflow-hidden`}
                                                   title="Clique para expandir ou recolher todos os detalhes deste produto"
