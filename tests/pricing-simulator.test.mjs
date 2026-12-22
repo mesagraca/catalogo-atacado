@@ -239,6 +239,14 @@ test("resolveTrayPlanFees e resolveSite2026Fee refletem todos os planos oficiais
   assert.equal(shAvanc.commissionPercent, 14.75);
   const shEnt = resolveChannelFeeRules("shopee", 120, { ...DEFAULT_PRICING_TAX_CONFIG, trayPlan: "enterprise" });
   assert.equal(shEnt.commissionPercent, 14.0);
+
+  // Grupo VIP ("promo") é faturado na Tray e tem paridade 1:1 com as taxas do Site em todos os perfis
+  for (const profile of ["vindi_card_30d", "vindi_card_14d", "vindi_pix", "vindi_boleto"]) {
+    const cfg = { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: profile };
+    const siteRule = resolveChannelFeeRules("site", 120, cfg);
+    const vipRule = resolveChannelFeeRules("promo", 120, cfg);
+    assert.deepEqual(vipRule, siteRule, `Paridade Grupo VIP vs Site falhou no perfil ${profile}`);
+  }
 });
 
 test("runOmnichannelSimulation garante preço único de marketplace cobrindo todos os canais", () => {

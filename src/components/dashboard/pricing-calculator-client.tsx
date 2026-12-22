@@ -2166,7 +2166,7 @@ export function PricingCalculatorClient({
               <span className="text-emerald-700 font-bold">({pct(vipResult.netMarginPercent)})</span>
               <InfoTooltip
                 align="left"
-                text={`Preço exclusivo com ${taxConfig.vipDiscountPercent}% de desconto sobre a Loja Virtual para clientes do Grupo VIP (sem comissão de marketplace).`}
+                text={`Preço exclusivo com ${taxConfig.vipDiscountPercent}% de desconto sobre a Loja Virtual para clientes do Grupo VIP — faturado na Tray com as mesmas taxas do Site (${siteResult.ruleNote}).`}
               />
             </div>
             <div className="inline-flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2">

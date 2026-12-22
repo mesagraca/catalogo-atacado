@@ -140,11 +140,13 @@ function resolveSalesChannel(raw?: string): SalesChannel {
  * - Mercado Livre 2026 (Premium): 16,5% até R$ 149,99 / 13,5% ≥ R$ 150 + custo operacional/envio
  *   abaixo de R$ 79 + taxa Hub do plano Tray ativo (acima de R$ 79 o frete grátis real é abatido em `sellerShippingCost`).
  * - TikTok Shop 2026 (c/ SFP): 16% + R$ 4 (< R$ 50) ou 12% + R$ 6 (≥ R$ 50) + taxa Hub Tray.
- * - Site / Loja Virtual: Tray Pagamentos by Vindi (0% plataforma + 3,5% gateway + R$ 0,39 por pedido).
+ * - Site / Loja Virtual e Grupo VIP (ambos faturados no sistema da Tray): Tray Pagamentos
+ *   conforme plano ativo (Lançamento/Start 30 dias: 4,39% + R$ 0,39 uma única vez por pedido).
  *
  * @param {SalesChannel} channel - Canal de venda
  * @param {number} itemPrice - Preço unitário efetivo de venda
  * @param {number} quantity - Quantidade de itens
+ * @param {boolean} [applyOrderFixedFee=true] - Quando true, inclui a tarifa fixa por transação (R$ 0,39) para canais Tray
  * @returns Decomposição completa da taxa do canal
  * @category Dashboard
  * @since v4.6.0
@@ -153,6 +155,7 @@ function calculateDetailedCommission(
   channel: SalesChannel,
   itemPrice: number,
   quantity: number,
+  applyOrderFixedFee = true,
 ): {
   rate_percent: number;
   percentage_amount: number;
@@ -165,10 +168,12 @@ function calculateDetailedCommission(
   const pricingChannel = channel === "grupo_vip" ? "promo" : channel;
   const rules = resolveChannelFeeRules(pricingChannel, itemPrice, DEFAULT_PRICING_TAX_CONFIG);
   const rate_percent = rules.commissionPercent;
-  const fixed_fee =
-    pricingChannel === "site"
-      ? rules.fixedFee * (quantity > 0 ? 1 : 0)
-      : rules.fixedFee * quantity;
+  const isTrayDirectChannel = pricingChannel === "site" || pricingChannel === "promo";
+  const fixed_fee = isTrayDirectChannel
+    ? applyOrderFixedFee && quantity > 0
+      ? rules.fixedFee
+      : 0
+    : rules.fixedFee * quantity;
   const rule_description = rules.ruleNote;
 
   const percentage_amount = itemRevenue * (rate_percent / 100);
@@ -389,6 +394,7 @@ async function getAllTimeProducts(
         discountValue,
       );
 
+      let appliedTrayOrderFixedFee = false;
       for (const item of order.ProductsSold || []) {
         const s = item.ProductsSold;
         const skuKey = (s.reference || "").toUpperCase().trim();
@@ -410,7 +416,10 @@ async function getAllTimeProducts(
         );
         const itemCost = (costDetails.cost || 0) * qty;
 
-        const comm = calculateDetailedCommission(channel, itemPrice, qty);
+        const comm = calculateDetailedCommission(channel, itemPrice, qty, !appliedTrayOrderFixedFee);
+        if (channel === "site" || channel === "grupo_vip") {
+          appliedTrayOrderFixedFee = true;
+        }
 
         const img = liveInfo?.image_url ||
                   s.ProductSoldImage?.[0]?.thumbs?.["90"]?.https ||
@@ -858,6 +867,7 @@ export async function GET(request: Request) {
       let orderFixedFees = 0;
       let orderTotalCommission = 0;
       let orderHasMissingCost = false;
+      let appliedOrderTrayFixedFee = false;
       const orderItems: NonNullable<DashboardResponse["recent_orders"][number]["items"]> = [];
 
       for (const pSold of productsSold) {
@@ -912,7 +922,10 @@ export async function GET(request: Request) {
           totalMissingCostsCount += 1;
         }
 
-        const comm = calculateDetailedCommission(channel, effectivePrice, qty);
+        const comm = calculateDetailedCommission(channel, effectivePrice, qty, !appliedOrderTrayFixedFee);
+        if (channel === "site" || channel === "grupo_vip") {
+          appliedOrderTrayFixedFee = true;
+        }
         const itemCost = costDetails.cost * qty;
         const itemNetProfit = itemRevenue - itemCost - comm.total_fee;
 

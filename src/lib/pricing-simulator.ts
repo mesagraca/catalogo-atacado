@@ -672,7 +672,7 @@ export function resolveChannelFeeRules(
 ): ChannelFeeRuleResolution {
   const useTiered = config.useTieredMarketplaceRules !== false;
 
-  if (channel === "site") {
+  if (channel === "site" || channel === "promo") {
     if (useTiered) {
       return resolveSite2026Fee(effectivePrice, config);
     }
@@ -681,14 +681,6 @@ export function resolveChannelFeeRules(
       fixedFee: config.siteFixedFee,
       shippingCost: config.siteSubsidizedShipping,
       ruleNote: `Gateway ${config.siteGatewayPercent.toFixed(1)}% + R$ ${config.siteFixedFee.toFixed(2)}`,
-    };
-  }
-  if (channel === "promo") {
-    return {
-      commissionPercent: 0,
-      fixedFee: 0,
-      shippingCost: 0,
-      ruleNote: "Venda direta sem comissão de plataforma",
     };
   }
   if (channel === "atacado") {
@@ -799,7 +791,7 @@ function getChannelTierBands(
       { minEff: 833.34, maxEff: Infinity, probeEff: 900 },
     ];
   }
-  if (channel === "site" && (config.sitePaymentProfile ?? "vindi_card_30d") === "vindi_pix") {
+  if ((channel === "site" || channel === "promo") && (config.sitePaymentProfile ?? "vindi_card_30d") === "vindi_pix") {
     return [
       { minEff: 0.01, maxEff: 168.42, probeEff: 80 },
       { minEff: 168.43, maxEff: Infinity, probeEff: 250 },
