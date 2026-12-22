@@ -236,6 +236,32 @@ export function MarketplaceHealthClient({ className = "" }: Props) {
 
   return (
     <div className={`space-y-6 ${className}`}>
+      {/* Overlay Modal de Carregamento (padrão visual do Dashboard) */}
+      {loading && (
+        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4 transition-opacity animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl border border-stone-200 p-6 sm:p-8 max-w-sm w-full text-center space-y-4">
+            <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+              <div className="absolute inset-0 rounded-full border-4 border-emerald-200 border-t-emerald-600 animate-spin" />
+              <span className="text-2xl animate-pulse">🛡️</span>
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-stone-900 tracking-tight">
+                Analisando Saúde dos Marketplaces
+              </h3>
+              <p className="text-xs text-stone-500 mt-1.5 leading-relaxed">
+                Consultando SLAs logísticos, atrasos, cancelamentos e riscos na Tray, Shopee, Mercado Livre e TikTok Shop...
+              </p>
+            </div>
+            <div className="w-full bg-stone-100 rounded-full h-1.5 overflow-hidden">
+              <div className="bg-emerald-600 h-1.5 rounded-full w-2/3 animate-[pulse_1.5s_ease-in-out_infinite]" />
+            </div>
+            <span className="text-[10px] text-stone-400 font-medium block">
+              Mesa &amp; Graça · Central de Saúde
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* 1. CABEÇALHO & FILTROS OPERACIONAIS */}
       <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

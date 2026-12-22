@@ -4646,7 +4646,7 @@ export function DashboardClient() {
                                 <div className="tabular-nums whitespace-nowrap font-semibold">-{money(p.total_commissions)}</div>
                                 {p.total_revenue > 0 && (
                                   <div className="text-[10px] text-orange-600/80 font-mono tabular-nums whitespace-nowrap">
-                                    ({percent((p.total_commissions / p.total_revenue) * 100)})
+                                    ({((p.total_commissions / p.total_revenue) * 100).toFixed(2).replace(".", ",")}%)
                                   </div>
                                 )}
                               </td>

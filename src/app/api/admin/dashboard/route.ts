@@ -163,6 +163,7 @@ function calculateDetailedCommission(
   quantity: number,
   options?: {
     applyOrderFixedFee?: boolean;
+    orderFixedFeeWeight?: number;
     sitePaymentProfile?: SitePaymentProfile;
     orderTotalForTier?: number;
   },
@@ -175,6 +176,12 @@ function calculateDetailedCommission(
   rule_description: string;
 } {
   const applyOrderFixedFee = options?.applyOrderFixedFee ?? true;
+  const fixedFeeWeight =
+    options?.orderFixedFeeWeight != null && Number.isFinite(options.orderFixedFeeWeight)
+      ? Math.max(0, options.orderFixedFeeWeight)
+      : applyOrderFixedFee
+      ? 1
+      : 0;
   const itemRevenue = itemPrice * quantity;
   const pricingChannel = channel === "grupo_vip" ? "promo" : channel;
   const isTrayDirectChannel = pricingChannel === "site" || pricingChannel === "promo";
@@ -189,8 +196,8 @@ function calculateDetailedCommission(
   const rules = resolveChannelFeeRules(pricingChannel, priceForTier, effectiveConfig);
   const rate_percent = rules.commissionPercent;
   const fixed_fee = isTrayDirectChannel
-    ? applyOrderFixedFee && quantity > 0
-      ? rules.fixedFee
+    ? quantity > 0
+      ? rules.fixedFee * fixedFeeWeight
       : 0
     : rules.fixedFee * quantity;
   const rule_description = rules.ruleNote;
@@ -407,13 +414,16 @@ async function getAllTimeProducts(
       const channel = resolveSalesChannel(order.point_sale);
       const productsSubtotal = Number(order.partial_total || 0);
       const discountValue = Number(order.discount || 0);
+      const orderTotalVal = Number(order.total || 0);
+      const orderShipVal = Number(order.shipment_value || 0);
       const discountRatio = resolveSellerCommercialDiscountRatio(
         channel,
         productsSubtotal,
         discountValue,
+        orderTotalVal,
+        orderShipVal,
       );
 
-      let appliedTrayOrderFixedFee = false;
       const histPaymentProfile =
         channel === "site" || channel === "grupo_vip"
           ? resolveTrayPaymentProfileFromOrder(
@@ -422,11 +432,16 @@ async function getAllTimeProducts(
               channel === "grupo_vip",
             )
           : undefined;
-      const histOrderBaseForTier = Math.max(
-        Number(order.total || 0),
-        Math.max(0, productsSubtotal - discountValue),
+      const histOrderBaseForTier =
+        orderTotalVal > 0
+          ? orderTotalVal
+          : Math.max(0, productsSubtotal - discountValue);
+      const histItemsList = order.ProductsSold || [];
+      const histItemsGrossSum = histItemsList.reduce(
+        (acc, it) => acc + Number(it.ProductsSold.price || 0) * Number(it.ProductsSold.quantity || 1) * discountRatio,
+        0,
       );
-      for (const item of order.ProductsSold || []) {
+      for (const item of histItemsList) {
         const s = item.ProductsSold;
         const skuKey = (s.reference || "").toUpperCase().trim();
         const mapKey = `${channel}:${skuKey || s.product_id}`;
@@ -447,14 +462,17 @@ async function getAllTimeProducts(
         );
         const itemCost = (costDetails.cost || 0) * qty;
 
+        const histFixedWeight =
+          histItemsGrossSum > 0
+            ? itemRevenue / histItemsGrossSum
+            : histItemsList.length > 0
+            ? 1 / histItemsList.length
+            : 1;
         const comm = calculateDetailedCommission(channel, itemPrice, qty, {
-          applyOrderFixedFee: !appliedTrayOrderFixedFee,
+          orderFixedFeeWeight: histFixedWeight,
           sitePaymentProfile: histPaymentProfile,
           orderTotalForTier: histOrderBaseForTier,
         });
-        if (channel === "site" || channel === "grupo_vip") {
-          appliedTrayOrderFixedFee = true;
-        }
 
         const img = liveInfo?.image_url ||
                   s.ProductSoldImage?.[0]?.thumbs?.["90"]?.https ||
@@ -890,13 +908,17 @@ export async function GET(request: Request) {
       const productsSubtotal = Number(order.partial_total || 0);
       const shipmentValue = Number(order.shipment_value || 0);
       const discountValue = Number(order.discount || 0);
+      const orderTotalValue = Number(order.total || 0);
 
-      // Fator de ajuste apenas para desconto comercial real suportado pela loja (Site e Grupo VIP).
+      // Fator de ajuste apenas para desconto comercial real suportado pela loja (Site e Grupo VIP),
+      // incluindo descontos implícitos de pagamento (ex.: 10% OFF no Pix).
       // Em marketplaces (Shopee, ML e TikTok), `discount` na Tray registra frete grátis / cupons da plataforma.
       const discountRatio = resolveSellerCommercialDiscountRatio(
         channel,
         productsSubtotal,
         discountValue,
+        orderTotalValue,
+        shipmentValue,
       );
 
       let orderRevenue = 0;
@@ -906,7 +928,6 @@ export async function GET(request: Request) {
       let orderFixedFees = 0;
       let orderTotalCommission = 0;
       let orderHasMissingCost = false;
-      let appliedOrderTrayFixedFee = false;
       let orderCommissionRuleLabel: string | undefined = undefined;
       const orderPaymentProfile =
         channel === "site" || channel === "grupo_vip"
@@ -916,9 +937,17 @@ export async function GET(request: Request) {
               channel === "grupo_vip",
             )
           : undefined;
-      const orderBaseForTier = Math.max(
-        Number(order.total || 0),
-        Math.max(0, productsSubtotal - discountValue),
+      const orderBaseForTier =
+        orderTotalValue > 0
+          ? orderTotalValue
+          : Math.max(0, productsSubtotal - discountValue);
+      const orderItemsNetGrossSum = productsSold.reduce(
+        (acc, pSold) =>
+          acc +
+          Number(pSold.ProductsSold.price || 0) *
+            discountRatio *
+            Number(pSold.ProductsSold.quantity || 1),
+        0,
       );
       const orderItems: NonNullable<DashboardResponse["recent_orders"][number]["items"]> = [];
 
@@ -974,16 +1003,19 @@ export async function GET(request: Request) {
           totalMissingCostsCount += 1;
         }
 
+        const itemFixedFeeWeight =
+          orderItemsNetGrossSum > 0
+            ? itemRevenue / orderItemsNetGrossSum
+            : productsSold.length > 0
+            ? 1 / productsSold.length
+            : 1;
         const comm = calculateDetailedCommission(channel, effectivePrice, qty, {
-          applyOrderFixedFee: !appliedOrderTrayFixedFee,
+          orderFixedFeeWeight: itemFixedFeeWeight,
           sitePaymentProfile: orderPaymentProfile,
           orderTotalForTier: orderBaseForTier,
         });
         if (!orderCommissionRuleLabel && comm.rule_description) {
           orderCommissionRuleLabel = comm.rule_description;
-        }
-        if (channel === "site" || channel === "grupo_vip") {
-          appliedOrderTrayFixedFee = true;
         }
         const itemCost = costDetails.cost * qty;
         const itemNetProfit = costDetails.has_missing_cost
@@ -1171,7 +1203,13 @@ export async function GET(request: Request) {
 
       // Apenas canais diretos (Site e Grupo VIP) possuem desconto comercial suportado pela loja;
       // em marketplaces, `discount` na Tray registra frete grátis e cupons pagos pela plataforma.
-      const commercialDiscount = resolveCommercialDiscountAmount(channel, discountValue);
+      const commercialDiscount = resolveCommercialDiscountAmount(
+        channel,
+        discountValue,
+        productsSubtotal,
+        orderTotalValue,
+        shipmentValue,
+      );
 
       recentOrdersList.push({
         id: order.id,

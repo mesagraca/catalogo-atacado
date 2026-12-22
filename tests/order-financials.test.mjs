@@ -58,3 +58,17 @@ test("normalizeNearZero elimina resíduos de ponto flutuante negativos (-0,00)",
   assert.equal(normalizeNearZero(-1.25), -1.25);
   assert.equal(normalizeNearZero(6.72), 6.72);
 });
+
+test("Loja Virtual (#701 e #691): desconto implícito de 10% no Pix com discount=0 é detectado corretamente", () => {
+  // #701: partial_total=502.60, total=452.34, shipment=0, discount=0 -> R$ 50,26 de desconto (10% OFF)
+  const disc701 = resolveCommercialDiscountAmount("site", 0, 502.6, 452.34, 0);
+  assert.equal(disc701, 50.26);
+  const ratio701 = resolveSellerCommercialDiscountRatio("site", 502.6, 0, 452.34, 0);
+  assert.ok(Math.abs(502.6 * ratio701 - 452.34) < 0.01);
+
+  // #691: partial_total=79.80, shipment=15.15, total=86.97, discount=0 -> R$ 7,98 de desconto (10% OFF)
+  const disc691 = resolveCommercialDiscountAmount("site", 0, 79.8, 86.97, 15.15);
+  assert.equal(disc691, 7.98);
+  const ratio691 = resolveSellerCommercialDiscountRatio("site", 79.8, 0, 86.97, 15.15);
+  assert.ok(Math.abs(79.8 * ratio691 - 71.82) < 0.01);
+});
