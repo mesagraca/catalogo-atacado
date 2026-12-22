@@ -2561,6 +2561,9 @@ export function PricingCalculatorClient({
                               </option>
                               <option value="vindi_pix">Pix (0,95% mín. R$ 1,60)</option>
                               <option value="vindi_boleto">Boleto (R$ 2,99 fixo)</option>
+                              <option value="tray_manual">
+                                PDV / Pedido Manual ({activeTrayPlan.manualOrderPercent.toFixed(2).replace(".", ",")}%)
+                              </option>
                               <option value="vindi_mix">
                                 Mix Manual ({taxConfig.siteGatewayPercent.toFixed(2).replace(".", ",")}% + R${" "}
                                 {taxConfig.siteFixedFee.toFixed(2).replace(".", ",")})

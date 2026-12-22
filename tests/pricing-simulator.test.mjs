@@ -9,6 +9,7 @@ import {
   resolveTikTok2026Fee,
   resolveTrayPlanFees,
   resolveSite2026Fee,
+  resolveTrayPaymentProfileFromOrder,
   resolveChannelFeeRules,
   evaluateChannelPrice,
   calculateSuggestedPriceForChannel,
@@ -241,12 +242,29 @@ test("resolveTrayPlanFees e resolveSite2026Fee refletem todos os planos oficiais
   assert.equal(shEnt.commissionPercent, 14.0);
 
   // Grupo VIP ("promo") é faturado na Tray e tem paridade 1:1 com as taxas do Site em todos os perfis
-  for (const profile of ["vindi_card_30d", "vindi_card_14d", "vindi_pix", "vindi_boleto"]) {
+  for (const profile of ["vindi_card_30d", "vindi_card_14d", "vindi_pix", "vindi_boleto", "tray_manual"]) {
     const cfg = { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: profile };
     const siteRule = resolveChannelFeeRules("site", 120, cfg);
     const vipRule = resolveChannelFeeRules("promo", 120, cfg);
     assert.deepEqual(vipRule, siteRule, `Paridade Grupo VIP vs Site falhou no perfil ${profile}`);
   }
+
+  // Mapeamento de forma de pagamento real da Tray -> perfil tarifário correto
+  assert.equal(resolveTrayPaymentProfileFromOrder("Pix - Vindi", "pix"), "vindi_pix");
+  assert.equal(resolveTrayPaymentProfileFromOrder("Cartão MasterCard - Vindi", "credit_card"), "vindi_card_30d");
+  assert.equal(resolveTrayPaymentProfileFromOrder("Boleto - Vindi", "bank_billet"), "vindi_boleto");
+  assert.equal(resolveTrayPaymentProfileFromOrder("Outros", "", true), "tray_manual");
+  assert.equal(resolveTrayPaymentProfileFromOrder("Vale postal", "", true), "tray_manual");
+  assert.equal(resolveTrayPaymentProfileFromOrder("", "", true), "tray_manual");
+
+  // PDV / Pedido Manual aplica 1,25% (Lançamento) sem taxa fixa
+  const manualRule = resolveSite2026Fee(200, {
+    ...DEFAULT_PRICING_TAX_CONFIG,
+    trayPlan: "lancamento",
+    sitePaymentProfile: "tray_manual",
+  });
+  assert.equal(manualRule.commissionPercent, 1.25);
+  assert.equal(manualRule.fixedFee, 0);
 });
 
 test("runOmnichannelSimulation garante preço único de marketplace cobrindo todos os canais", () => {

@@ -1164,10 +1164,10 @@ export function DashboardClient() {
                                   const netEstimatedRevenue = baseForPct - totalCommission - shippingSellerCost;
 
                                   const commPctAmount = isShopee ? (shopeeCommLiquid + shopeeTransFee) : (o.commission_percentage_amount ?? ((o.commission_amount || 0) - (o.commission_fixed_fee || 0)));
-                                  const calculatedRate = baseForPct > 0 && commPctAmount > 0 ? Math.round((commPctAmount / baseForPct) * 100) : 0;
-                                  const fallbackRate = isShopee ? 20 : isML ? 16 : isTikTok ? 7 : 3.5;
-                                  const orderCommRate = calculatedRate > 0 ? calculatedRate : fallbackRate;
-                                  const effectiveTotalPct = baseForPct > 0 ? Math.round((totalCommission / baseForPct) * 100) : orderCommRate;
+                                  const exactCommPct = baseForPct > 0 && commPctAmount > 0 ? (commPctAmount / baseForPct) * 100 : 0;
+                                  const effectiveTotalPct = baseForPct > 0 ? (totalCommission / baseForPct) * 100 : 0;
+                                  const effectiveTotalPctLabel = `${effectiveTotalPct.toFixed(2).replace(".", ",")}%`;
+                                  const exactCommPctLabel = `${exactCommPct.toFixed(2).replace(".", ",")}%`;
 
                                   const isShippingOpen = !!openAccordions[`ord-ship-${o.id}`];
                                   const isFeesOpen = !!openAccordions[`ord-tax-${o.id}`] || expandedOrderFeeId === o.id;
@@ -1479,7 +1479,7 @@ export function DashboardClient() {
                                       >
                                         <div className="flex justify-between items-center text-orange-900 font-semibold">
                                           <span className="flex items-center gap-1.5">
-                                            <span>Taxas e Encargos ({cfg.label} - {effectiveTotalPct}%):</span>
+                                            <span>Taxas e Encargos ({cfg.label} - {effectiveTotalPctLabel}):</span>
                                             <ChevronDownIcon
                                               className={`w-3.5 h-3.5 transition-transform duration-200 ${
                                                 isFeesOpen ? "rotate-180 text-orange-800" : "text-orange-600"
@@ -1491,26 +1491,61 @@ export function DashboardClient() {
 
                                         {isFeesOpen && (
                                           <div className="mt-2 pt-2 border-t border-orange-200 text-[10px] space-y-1 text-orange-950">
-                                            <div className="flex justify-between">
-                                              <span
-                                                className="flex items-center gap-1 cursor-help"
-                                                title={isShopee ? "A Shopee cobra 18.60% do valor do seu produto como comissão" : undefined}
-                                              >
-                                                <span>Taxa de comissão líquida ({isShopee ? "18,60%" : `${orderCommRate}%`}):</span>
-                                                {isShopee && <InfoIcon className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />}
-                                              </span>
-                                              <strong className="text-orange-900 tabular-nums">-{money(shopeeCommLiquid)}</strong>
-                                            </div>
-                                            {isShopee && (
-                                              <div className="flex justify-between pl-1 text-stone-600">
-                                                <span>Taxa de transação (1,40%):</span>
-                                                <strong className="text-orange-900 tabular-nums">-{money(shopeeTransFee)}</strong>
+                                            {isDirectStore && (o.payment_method || o.commission_rule_label) && (
+                                              <div className="pb-1 mb-1 border-b border-orange-200/70 space-y-0.5 text-orange-900">
+                                                {o.payment_method && (
+                                                  <div className="flex justify-between gap-2">
+                                                    <span className="text-orange-800/80">Forma de pagamento:</span>
+                                                    <strong className="font-semibold text-right">{o.payment_method}</strong>
+                                                  </div>
+                                                )}
+                                                {o.commission_rule_label && (
+                                                  <div className="flex justify-between gap-2">
+                                                    <span className="text-orange-800/80">Regra Tray:</span>
+                                                    <span className="font-medium text-right">{o.commission_rule_label}</span>
+                                                  </div>
+                                                )}
                                               </div>
                                             )}
-                                            <div className="flex justify-between">
-                                              <span className="flex items-center gap-1 flex-wrap"><span>Taxa por item vendido:</span> <span className="tabular-nums text-orange-900 font-normal whitespace-nowrap">({totalUnits} un × R$ {isShopee ? "4,50" : (fixedFeeTotal / totalUnits).toFixed(2)})</span></span>
-                                              <strong className="text-orange-900 tabular-nums">-{money(fixedFeeTotal)}</strong>
-                                            </div>
+                                            {isDirectStore ? (
+                                              <>
+                                                {commPctAmount > 0 && (
+                                                  <div className="flex justify-between">
+                                                    <span>Tarifa percentual ({exactCommPctLabel}):</span>
+                                                    <strong className="text-orange-900 tabular-nums">-{money(commPctAmount)}</strong>
+                                                  </div>
+                                                )}
+                                                {fixedFeeTotal > 0 && (
+                                                  <div className="flex justify-between">
+                                                    <span>Tarifa fixa da transação (1× por pedido):</span>
+                                                    <strong className="text-orange-900 tabular-nums">-{money(fixedFeeTotal)}</strong>
+                                                  </div>
+                                                )}
+                                              </>
+                                            ) : (
+                                              <>
+                                                <div className="flex justify-between">
+                                                  <span
+                                                    className="flex items-center gap-1 cursor-help"
+                                                    title={isShopee ? "A Shopee cobra 18.60% do valor do seu produto como comissão" : undefined}
+                                                  >
+                                                    <span>Taxa de comissão líquida ({isShopee ? "18,60%" : exactCommPctLabel}):</span>
+                                                    {isShopee && <InfoIcon className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />}
+                                                  </span>
+                                                  <strong className="text-orange-900 tabular-nums">-{money(shopeeCommLiquid)}</strong>
+                                                </div>
+                                                {isShopee && (
+                                                  <div className="flex justify-between pl-1 text-stone-600">
+                                                    <span>Taxa de transação (1,40%):</span>
+                                                    <strong className="text-orange-900 tabular-nums">-{money(shopeeTransFee)}</strong>
+                                                  </div>
+                                                )}
+                                                <div className="flex justify-between">
+                                                  <span className="flex items-center gap-1 flex-wrap"><span>Taxa por item vendido:</span> <span className="tabular-nums text-orange-900 font-normal whitespace-nowrap">({totalUnits} un × R$ {isShopee ? "4,50" : (fixedFeeTotal / totalUnits).toFixed(2)})</span></span>
+                                                  <strong className="text-orange-900 tabular-nums">-{money(fixedFeeTotal)}</strong>
+                                                </div>
+                                              </>
+                                            )}
                                             <div className="flex justify-between pt-1 border-t border-orange-200/80 font-bold text-orange-950">
                                               <span>Total Retido pelo Canal:</span>
                                               <span className="tabular-nums">-{money(totalCommission)}</span>

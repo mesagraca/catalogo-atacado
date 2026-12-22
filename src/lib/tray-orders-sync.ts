@@ -36,6 +36,13 @@ export interface TrayCompleteOrderShape {
     point_sale?: string;
     shipment?: string;
     shipment_value?: string;
+    payment_method?: string;
+    payment_method_type?: string;
+    Payment?: Array<{
+      Payment?: {
+        method?: string;
+      };
+    }>;
     modified?: string;
     Customer?: {
       city?: string;
@@ -56,6 +63,8 @@ export interface StoredTrayOrderRow {
   discount: number;
   shipment: string | null;
   shipment_value: number;
+  payment_method: string | null;
+  payment_method_type: string | null;
   customer_city: string | null;
   customer_state: string | null;
   products_sold: StoredTrayProductSold[];
@@ -74,6 +83,8 @@ interface TrayOrderListSummary {
   point_sale?: string;
   shipment?: string;
   shipment_value?: string;
+  payment_method?: string;
+  payment_method_type?: string;
   modified?: string;
 }
 
@@ -134,6 +145,13 @@ export function mapCompleteOrderToHistoryRow(
   });
 
   const cleanDate = String(o.date || "").split(" ")[0];
+  const rawPaymentMethod =
+    (o.payment_method && String(o.payment_method).trim()) ||
+    (Array.isArray(o.Payment) && o.Payment[0]?.Payment?.method
+      ? String(o.Payment[0].Payment.method).trim()
+      : "");
+  const rawPaymentType = o.payment_method_type ? String(o.payment_method_type).trim() : "";
+
   return {
     tray_order_id: Number(o.id),
     order_date: cleanDate,
@@ -145,6 +163,8 @@ export function mapCompleteOrderToHistoryRow(
     discount: Number(o.discount || 0),
     shipment: o.shipment ? String(o.shipment) : null,
     shipment_value: Number(o.shipment_value || 0),
+    payment_method: rawPaymentMethod || null,
+    payment_method_type: rawPaymentType || null,
     customer_city: o.Customer?.city ? String(o.Customer.city) : null,
     customer_state: o.Customer?.state ? String(o.Customer.state) : null,
     products_sold: cleanProducts,
@@ -178,6 +198,8 @@ export function mapHistoryRowToCompleteOrder(
       point_sale: row.point_sale || "",
       shipment: row.shipment || undefined,
       shipment_value: String(row.shipment_value ?? 0),
+      payment_method: row.payment_method || undefined,
+      payment_method_type: row.payment_method_type || undefined,
       Customer: {
         city: row.customer_city || undefined,
         state: row.customer_state || undefined,
@@ -261,6 +283,7 @@ function hasOrderChanged(
     partial_total: number;
     discount: number;
     shipment_value: number;
+    payment_method?: string | null;
   },
 ): boolean {
   if (!existing) return true;
@@ -269,6 +292,9 @@ function hasOrderChanged(
   if (Math.abs(Number(summary.partial_total || 0) - Number(existing.partial_total || 0)) > 0.01) return true;
   if (Math.abs(Number(summary.discount || 0) - Number(existing.discount || 0)) > 0.01) return true;
   if (Math.abs(Number(summary.shipment_value || 0) - Number(existing.shipment_value || 0)) > 0.01) return true;
+  const ps = (summary.point_sale || "").toUpperCase();
+  const isDirectTray = !ps.includes("SHOPEE") && !ps.includes("MERCADO") && !ps.includes("TIKTOK");
+  if (isDirectTray && existing.payment_method === null) return true;
   return false;
 }
 
@@ -323,7 +349,7 @@ export async function syncRecentTrayOrdersToSupabase(options?: {
     const recentIds = recentSummaries.map((o) => Number(o.id)).filter((id) => id > 0);
     const { data: existingRows } = await supabaseAdmin
       .from("tray_orders_history")
-      .select("tray_order_id, status, total, partial_total, discount, shipment_value")
+      .select("tray_order_id, status, total, partial_total, discount, shipment_value, payment_method")
       .in("tray_order_id", recentIds);
 
     const existingMap = new Map<
@@ -334,6 +360,7 @@ export async function syncRecentTrayOrdersToSupabase(options?: {
         partial_total: number;
         discount: number;
         shipment_value: number;
+        payment_method?: string | null;
       }
     >();
     for (const r of existingRows || []) {
@@ -343,6 +370,7 @@ export async function syncRecentTrayOrdersToSupabase(options?: {
         partial_total: Number(r.partial_total || 0),
         discount: Number(r.discount || 0),
         shipment_value: Number(r.shipment_value || 0),
+        payment_method: r.payment_method ?? null,
       });
     }
 

@@ -30,6 +30,7 @@ export type SitePaymentProfile =
   | "vindi_card_14d"
   | "vindi_pix"
   | "vindi_boleto"
+  | "tray_manual"
   | "vindi_mix"
   | "vindi_card"
   | "external_gateway";
@@ -363,6 +364,15 @@ export function resolveSite2026Fee(
     };
   }
 
+  if (profile === "tray_manual") {
+    return {
+      commissionPercent: plan.manualOrderPercent,
+      fixedFee: 0,
+      shippingCost: config.siteSubsidizedShipping,
+      ruleNote: `Tray ${plan.label} — PDV / Pedido Manual (${plan.manualOrderPercent.toFixed(2).replace(".", ",")}%)`,
+    };
+  }
+
   if (profile === "vindi_card_30d" || profile === "vindi_card") {
     return {
       commissionPercent: plan.card30dPercent,
@@ -397,6 +407,80 @@ export function resolveSite2026Fee(
     shippingCost: config.siteSubsidizedShipping,
     ruleNote: `Tray ${plan.label} + Mix Manual ${config.siteGatewayPercent.toFixed(2).replace(".", ",")}% + R$ ${config.siteFixedFee.toFixed(2).replace(".", ",")}`,
   };
+}
+
+/**
+ * Mapeia a forma de pagamento real retornada pela API da Tray Commerce para o perfil tarifário oficial.
+ *
+ * @description
+ * Converte `payment_method` e `payment_method_type` de um pedido da Loja Virtual ou Grupo VIP
+ * na regra exata publicada em `tray.com.br/planos-precos`:
+ * - Pix (`pix` / `"Pix - Vindi"`): `vindi_pix` (0,95% com piso mínimo de R$ 1,60)
+ * - Boleto (`bank_billet` / `"Boleto"`): `vindi_boleto` (R$ 2,99 fixo)
+ * - Cartão (`credit_card` / `"Cartão ... - Vindi"`): `vindi_card_30d` (4,39% / 3,59% / 3,19% + R$ 0,39)
+ * - Pedido Manual / PDV / Outros fora da Vindi (`Outros`, `Vale postal` ou `PARTICULAR` sem Vindi): `tray_manual` (1,25% / 1,00% / 0,75%)
+ *
+ * @param {string | null} [paymentMethod] - Descrição textual da forma de pagamento na Tray
+ * @param {string | null} [paymentMethodType] - Tipo padronizado da Tray (`pix`, `credit_card`, `bank_billet`)
+ * @param {boolean} [isManualChannel=false] - True quando o pedido veio de `PARTICULAR` (Grupo VIP / manual)
+ * @returns {SitePaymentProfile} Perfil tarifário oficial aplicável ao pedido
+ * @example
+ * resolveTrayPaymentProfileFromOrder("Pix - Vindi", "pix") // "vindi_pix"
+ * resolveTrayPaymentProfileFromOrder("Cartão MasterCard - Vindi", "credit_card") // "vindi_card_30d"
+ * resolveTrayPaymentProfileFromOrder("Outros", "", true) // "tray_manual"
+ * @since v4.9.0
+ * @category Pricing
+ */
+export function resolveTrayPaymentProfileFromOrder(
+  paymentMethod?: string | null,
+  paymentMethodType?: string | null,
+  isManualChannel = false,
+): SitePaymentProfile {
+  const typeNorm = (paymentMethodType || "").toLowerCase().trim();
+  const methodNorm = (paymentMethod || "").toLowerCase().trim();
+
+  if (typeNorm === "pix" || methodNorm.includes("pix")) {
+    return "vindi_pix";
+  }
+  if (
+    typeNorm === "bank_billet" ||
+    typeNorm === "boleto" ||
+    methodNorm.includes("boleto")
+  ) {
+    return "vindi_boleto";
+  }
+  if (
+    typeNorm === "credit_card" ||
+    typeNorm === "debit_card" ||
+    methodNorm.includes("cart") ||
+    methodNorm.includes("visa") ||
+    methodNorm.includes("master") ||
+    methodNorm.includes("elo") ||
+    methodNorm.includes("amex") ||
+    methodNorm.includes("hiper")
+  ) {
+    return "vindi_card_30d";
+  }
+
+  // Pagamentos manuais/offline ou intermediadores externos (sem Vindi)
+  if (
+    methodNorm.includes("outro") ||
+    methodNorm.includes("vale") ||
+    methodNorm.includes("dinheiro") ||
+    methodNorm.includes("transfer") ||
+    methodNorm.includes("dep") ||
+    methodNorm.includes("manual") ||
+    methodNorm.includes("pdv") ||
+    (isManualChannel && !methodNorm && !typeNorm)
+  ) {
+    return "tray_manual";
+  }
+
+  if (methodNorm && !methodNorm.includes("vindi") && !methodNorm.includes("tray")) {
+    return "tray_manual";
+  }
+
+  return "vindi_card_30d";
 }
 
 const CHANNEL_METADATA: Record<

@@ -9,6 +9,8 @@ import {
 import {
   DEFAULT_PRICING_TAX_CONFIG,
   resolveChannelFeeRules,
+  resolveTrayPaymentProfileFromOrder,
+  type SitePaymentProfile,
 } from "@/lib/pricing-simulator";
 import { getShopeeAdsBalance } from "@/lib/shopee-ads-sync";
 import { getMetaAdsBalance } from "@/lib/meta-ads-sync";
@@ -68,6 +70,8 @@ interface TrayCompleteOrder {
     point_sale?: string;
     shipment?: string;
     shipment_value?: string;
+    payment_method?: string;
+    payment_method_type?: string;
     Customer?: {
       name?: string;
       city?: string;
@@ -140,13 +144,15 @@ function resolveSalesChannel(raw?: string): SalesChannel {
  * - Mercado Livre 2026 (Premium): 16,5% até R$ 149,99 / 13,5% ≥ R$ 150 + custo operacional/envio
  *   abaixo de R$ 79 + taxa Hub do plano Tray ativo (acima de R$ 79 o frete grátis real é abatido em `sellerShippingCost`).
  * - TikTok Shop 2026 (c/ SFP): 16% + R$ 4 (< R$ 50) ou 12% + R$ 6 (≥ R$ 50) + taxa Hub Tray.
- * - Site / Loja Virtual e Grupo VIP (ambos faturados no sistema da Tray): Tray Pagamentos
- *   conforme plano ativo (Lançamento/Start 30 dias: 4,39% + R$ 0,39 uma única vez por pedido).
+ * - Site / Loja Virtual e Grupo VIP (ambos faturados no sistema da Tray): tarifa dinâmica por
+ *   forma de pagamento real do pedido (plano Lançamento/Start):
+ *   Pix 0,95% (piso mín. R$ 1,60/pedido) | Cartão 30d 4,39% + R$ 0,39/pedido |
+ *   Boleto R$ 2,99/pedido | PDV / Pedido Manual / Outros 1,25%.
  *
  * @param {SalesChannel} channel - Canal de venda
  * @param {number} itemPrice - Preço unitário efetivo de venda
  * @param {number} quantity - Quantidade de itens
- * @param {boolean} [applyOrderFixedFee=true] - Quando true, inclui a tarifa fixa por transação (R$ 0,39) para canais Tray
+ * @param {object} [options] - Opções de cálculo por pedido Tray (tarifa fixa única e forma de pagamento)
  * @returns Decomposição completa da taxa do canal
  * @category Dashboard
  * @since v4.6.0
@@ -155,7 +161,11 @@ function calculateDetailedCommission(
   channel: SalesChannel,
   itemPrice: number,
   quantity: number,
-  applyOrderFixedFee = true,
+  options?: {
+    applyOrderFixedFee?: boolean;
+    sitePaymentProfile?: SitePaymentProfile;
+    orderTotalForTier?: number;
+  },
 ): {
   rate_percent: number;
   percentage_amount: number;
@@ -164,11 +174,20 @@ function calculateDetailedCommission(
   effective_rate_percent: number;
   rule_description: string;
 } {
+  const applyOrderFixedFee = options?.applyOrderFixedFee ?? true;
   const itemRevenue = itemPrice * quantity;
   const pricingChannel = channel === "grupo_vip" ? "promo" : channel;
-  const rules = resolveChannelFeeRules(pricingChannel, itemPrice, DEFAULT_PRICING_TAX_CONFIG);
-  const rate_percent = rules.commissionPercent;
   const isTrayDirectChannel = pricingChannel === "site" || pricingChannel === "promo";
+  const effectiveConfig =
+    isTrayDirectChannel && options?.sitePaymentProfile
+      ? { ...DEFAULT_PRICING_TAX_CONFIG, sitePaymentProfile: options.sitePaymentProfile }
+      : DEFAULT_PRICING_TAX_CONFIG;
+  const priceForTier =
+    isTrayDirectChannel && options?.orderTotalForTier && options.orderTotalForTier > 0
+      ? options.orderTotalForTier
+      : itemPrice;
+  const rules = resolveChannelFeeRules(pricingChannel, priceForTier, effectiveConfig);
+  const rate_percent = rules.commissionPercent;
   const fixed_fee = isTrayDirectChannel
     ? applyOrderFixedFee && quantity > 0
       ? rules.fixedFee
@@ -395,6 +414,18 @@ async function getAllTimeProducts(
       );
 
       let appliedTrayOrderFixedFee = false;
+      const histPaymentProfile =
+        channel === "site" || channel === "grupo_vip"
+          ? resolveTrayPaymentProfileFromOrder(
+              order.payment_method,
+              order.payment_method_type,
+              channel === "grupo_vip",
+            )
+          : undefined;
+      const histOrderBaseForTier = Math.max(
+        Number(order.total || 0),
+        Math.max(0, productsSubtotal - discountValue),
+      );
       for (const item of order.ProductsSold || []) {
         const s = item.ProductsSold;
         const skuKey = (s.reference || "").toUpperCase().trim();
@@ -416,7 +447,11 @@ async function getAllTimeProducts(
         );
         const itemCost = (costDetails.cost || 0) * qty;
 
-        const comm = calculateDetailedCommission(channel, itemPrice, qty, !appliedTrayOrderFixedFee);
+        const comm = calculateDetailedCommission(channel, itemPrice, qty, {
+          applyOrderFixedFee: !appliedTrayOrderFixedFee,
+          sitePaymentProfile: histPaymentProfile,
+          orderTotalForTier: histOrderBaseForTier,
+        });
         if (channel === "site" || channel === "grupo_vip") {
           appliedTrayOrderFixedFee = true;
         }
@@ -872,6 +907,19 @@ export async function GET(request: Request) {
       let orderTotalCommission = 0;
       let orderHasMissingCost = false;
       let appliedOrderTrayFixedFee = false;
+      let orderCommissionRuleLabel: string | undefined = undefined;
+      const orderPaymentProfile =
+        channel === "site" || channel === "grupo_vip"
+          ? resolveTrayPaymentProfileFromOrder(
+              order.payment_method,
+              order.payment_method_type,
+              channel === "grupo_vip",
+            )
+          : undefined;
+      const orderBaseForTier = Math.max(
+        Number(order.total || 0),
+        Math.max(0, productsSubtotal - discountValue),
+      );
       const orderItems: NonNullable<DashboardResponse["recent_orders"][number]["items"]> = [];
 
       for (const pSold of productsSold) {
@@ -926,7 +974,14 @@ export async function GET(request: Request) {
           totalMissingCostsCount += 1;
         }
 
-        const comm = calculateDetailedCommission(channel, effectivePrice, qty, !appliedOrderTrayFixedFee);
+        const comm = calculateDetailedCommission(channel, effectivePrice, qty, {
+          applyOrderFixedFee: !appliedOrderTrayFixedFee,
+          sitePaymentProfile: orderPaymentProfile,
+          orderTotalForTier: orderBaseForTier,
+        });
+        if (!orderCommissionRuleLabel && comm.rule_description) {
+          orderCommissionRuleLabel = comm.rule_description;
+        }
         if (channel === "site" || channel === "grupo_vip") {
           appliedOrderTrayFixedFee = true;
         }
@@ -1038,7 +1093,14 @@ export async function GET(request: Request) {
         }
 
         orderRevenue = Number(order.partial_total || order.total || 0);
-        const comm = calculateDetailedCommission(channel, orderRevenue, 1);
+        const comm = calculateDetailedCommission(channel, orderRevenue, 1, {
+          applyOrderFixedFee: true,
+          sitePaymentProfile: orderPaymentProfile,
+          orderTotalForTier: orderBaseForTier,
+        });
+        if (!orderCommissionRuleLabel && comm.rule_description) {
+          orderCommissionRuleLabel = comm.rule_description;
+        }
         orderTotalCommission = comm.total_fee;
         orderPercentageComm = comm.percentage_amount;
         orderFixedFees = comm.fixed_fee;
@@ -1121,6 +1183,8 @@ export async function GET(request: Request) {
         customer_city: order.Customer?.city,
         customer_state: order.Customer?.state,
         shipment_name: order.shipment || undefined,
+        payment_method: order.payment_method || undefined,
+        payment_method_type: order.payment_method_type || undefined,
         total: Number(order.total || orderEffectiveTotal),
         products_subtotal: productsSubtotal,
         shipment_value: shipmentValue,
@@ -1132,6 +1196,7 @@ export async function GET(request: Request) {
         commission_amount: orderTotalCommission,
         commission_percentage_amount: orderPercentageComm,
         commission_fixed_fee: orderFixedFees,
+        commission_rule_label: orderCommissionRuleLabel,
         cost_amount: orderCmv,
         has_missing_cost: orderHasMissingCost,
         items: orderItems,

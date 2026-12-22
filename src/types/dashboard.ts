@@ -158,6 +158,8 @@ export interface DashboardResponse {
     customer_city?: string;
     customer_state?: string;
     shipment_name?: string;
+    payment_method?: string;
+    payment_method_type?: string;
     total: number;
     products_subtotal?: number;
     shipment_value?: number;
@@ -169,6 +171,7 @@ export interface DashboardResponse {
     commission_amount?: number;
     commission_percentage_amount?: number;
     commission_fixed_fee?: number;
+    commission_rule_label?: string;
     cost_amount?: number;
     has_missing_cost?: boolean;
     items?: Array<{
